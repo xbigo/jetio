@@ -4,6 +4,7 @@
 // description, so devices that share a file do not move each other.
 
 #include <jio/file_stream.hpp>
+#include <jio/native_path.hpp>
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -228,7 +229,10 @@ namespace jio::detail
             break;
         }
 
-        const int fd = retry_on_eintr([&] { return ::open(file.c_str(), flags, 0666); });
+        const nt_string_view native = to_native(file, ec);
+        if (has_error(ec))
+            return nullptr;
+        const int fd = retry_on_eintr([&] { return ::open(native.c_str(), flags, 0666); });
         if (fd == -1)
         {
             set_error_or_throw(ec, errno_code());

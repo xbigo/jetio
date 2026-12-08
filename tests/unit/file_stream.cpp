@@ -23,19 +23,21 @@ namespace
         {
             static std::atomic<int> counter{0};
             static const unsigned run = std::random_device{}();
-            m_path = fs::temp_directory_path() /
-                     ("jetio-test-" + std::to_string(run) + "-" + std::to_string(counter++));
+            m_native = fs::temp_directory_path() /
+                       ("jetio-test-" + std::to_string(run) + "-" + std::to_string(counter++));
+            m_path = path(string(m_native.string()));
         }
         temp_file(const temp_file &) = delete;
         temp_file &operator=(const temp_file &) = delete;
         ~temp_file()
         {
             std::error_code ignored;
-            fs::remove(m_path, ignored);
+            fs::remove(m_native, ignored);
         }
         const path &get() const { return m_path; }
 
     private:
+        fs::path m_native;
         path m_path;
     };
 
@@ -231,7 +233,7 @@ TEST_CASE("open modes", "[file_stream]")
 
     SECTION("a directory is not a place to write")
     {
-        file_writer dir(fs::temp_directory_path(), open_mode::existing, &ec);
+        file_writer dir(path(string(fs::temp_directory_path().string())), open_mode::existing, &ec);
         CHECK(ec == std::errc::is_a_directory);
     }
 }
@@ -264,14 +266,14 @@ TEST_CASE("the constructor's error code is cleared on success and by the destruc
     CHECK(!ec); // the close succeeded
 
     // a failed open leaves nothing to close
-    file_device missing(file.get() / "no" / "such", open_mode::existing, &ec);
+    file_device missing(file.get() / "no/such"_path, open_mode::existing, &ec);
     CHECK(ec);
 }
 
 #ifdef __linux__
 TEST_CASE("a write that fails reports it and writes nothing", "[file_stream]")
 {
-    file_writer full("/dev/full", open_mode::existing);
+    file_writer full("/dev/full"_path, open_mode::existing);
     const auto data = bytes(4);
     error_code ec;
     CHECK(jio::write(full, data, &ec).size() == 4);

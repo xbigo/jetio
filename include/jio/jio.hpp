@@ -8,6 +8,7 @@
 #include <jio/file_stream.hpp>
 #include <jio/iocore.hpp>
 #include <jio/memory.hpp>
+#include <jio/native_path.hpp>
 #include <jio/path.hpp>
 #include <jio/pseudo.hpp>
 #include <jio/std/contract.hpp>

@@ -99,7 +99,7 @@ TEST_CASE("the case insensitive functors serve the standard algorithms", "[str_a
 
     const std::string_view a("Content-Type");
     const std::string_view b("content-TYPE");
-    CHECK(std::equal(a.begin(), a.end(), b.begin(), b.end(), icase_equal{}));
+    CHECK(std::ranges::equal(a, b, icase_equal{}));
     const std::string_view d("d");
-    CHECK(std::lexicographical_compare(a.begin(), a.end(), d.begin(), d.end(), icase_less{}));
+    CHECK(std::ranges::lexicographical_compare(a, d, icase_less{}));
 }

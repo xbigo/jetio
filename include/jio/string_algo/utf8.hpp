@@ -4,9 +4,10 @@
 //
 // The form is the general one of the original design, with up to 6 bytes per code point (up to
 // 0x7fffffff), and the algorithm cares for the structure only: it does not check that a code
-// point is in the ranges of Unicode (no surrogates, no overlong forms, no limit at 0x10ffff),
-// so it is not a validator. Truncated input and a byte that is not a continuation byte are
-// errors.
+// point is in the ranges of Unicode (no surrogates, no limit at 0x10ffff), so it is not a
+// validator. Truncated input, a byte that is not a continuation byte, and an overlong form (a
+// value that has a shorter form: `C0 80` for NUL, `C0 AF` for `/`) are errors. `is_valid`
+// says whether a text is UTF-8 in that sense without working out the code points.
 //
 // Elements that are not UTF-8 are code points, or UTF-16 units where an element has two bytes
 // (char16_t, and wchar_t where it is 16 bit): a character type decides how its string is read
@@ -117,7 +118,62 @@ namespace jio::utf8
                 return {0, first, decode_status::invalid};
             value = (value << 6) | (c & 0x3f);
         }
+        // the smallest value of n bytes is one more than the largest of n - 1 bytes, which hold
+        // 7 bits if n - 1 is 1, else 5(n - 1) + 1
+        if (value < (std::uint32_t{1} << (n == 2 ? 7 : 5 * (n - 1) + 1)))
+            return {0, first, decode_status::invalid}; // overlong
         return {value, next, decode_status::ok};
+    }
+
+    /// Whether the bytes are UTF-8 as `get` reads it: every lead byte has exactly the continuation
+    /// bytes its number of leading ones says, and no sequence is an overlong form. It is the
+    /// answer of `decode` without the code points: they are not worked out, the bytes are matched
+    /// against the form (an overlong form is found from the lead byte and the byte after it).
+    /// @return where the bytes stop being UTF-8, the end if they are
+    template <octet_forward_range Range>
+    [[nodiscard]] constexpr std::ranges::borrowed_iterator_t<Range> is_valid_until(Range &&in)
+    {
+        auto first = std::ranges::begin(in);
+        const auto last = std::ranges::end(in);
+        while (first != last)
+        {
+            const unsigned char lead = to_octet(*first);
+            auto next = first;
+            ++next;
+            if (lead < 0x80)
+            {
+                first = next;
+                continue;
+            }
+            const int n = std::countl_one(lead);
+            if (n == 1 || n > 6)
+                return first;
+            unsigned char second = 0;
+            for (int i = 1; i < n; ++i, ++next)
+            {
+                if (next == last)
+                    return first;
+                const unsigned char c = to_octet(*next);
+                if ((c & 0xc0) != 0x80)
+                    return first;
+                if (i == 1)
+                    second = c;
+            }
+            // overlong: the bits of the value that the bytes before could not have held are all
+            // zero; they are the data bits of the lead byte and, from three bytes on, the top
+            // n - 2 of the six of the second byte (C0 and C1; E0 80..9F; F0 80..8F; ...)
+            const bool no_data_in_lead = (lead & (0xffu >> (n + 1))) == 0;
+            if (n == 2 ? (lead & 0x1e) == 0 : no_data_in_lead && (second & 0x3fu) < (1u << (8 - n)))
+                return first;
+            first = next;
+        }
+        return first;
+    }
+
+    /// @return whether the bytes are UTF-8: see is_valid_until
+    template <octet_forward_range Range> [[nodiscard]] constexpr bool is_valid(Range &&in)
+    {
+        return is_valid_until(in) == std::ranges::end(in);
     }
 
     namespace detail

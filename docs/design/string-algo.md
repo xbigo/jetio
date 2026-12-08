@@ -36,7 +36,7 @@ The algorithms on ranges of `utf8` and `hex` and the decoders of `uri` do not re
 
 ## UTF-8
 
-The form is the general one of nix, with up to 6 bytes (code points up to `0x7fffffff`), and the algorithm cares for the structure only: it does not check the ranges of Unicode, so surrogates, overlong forms and values above `0x10ffff` pass, and it is not a validator. Truncated input, and a byte that does not continue a character, are errors; nix did not look at the continuation bytes.
+The form is the general one of nix, with up to 6 bytes (code points up to `0x7fffffff`), and the algorithm cares for the structure only: it does not check the ranges of Unicode, so surrogates and values above `0x10ffff` pass, and it is not a validator. An overlong form (a value that has a shorter one: `C0 80` for NUL, `C0 AF` for `/`) is an error, since a program that checks the text for a `/` or a NUL before the conversion would be fooled by it. Truncated input, and a byte that does not continue a character, are errors; nix did not look at the continuation bytes.
 
 The implementation is short because it reads the length from the first byte: the number of leading ones, `std::countl_one`, is the number of bytes, and the value is the remaining bits followed by six bits from every continuation byte. Encoding finds the length from the width of the value in bits (`7` bits for one byte, `5n + 1` for `n`), writes the lead byte as `n` ones and a zero in front of the top bits, and the other bytes as `10` and six bits.
 

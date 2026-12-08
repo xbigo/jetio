@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -101,6 +102,23 @@ TEST_CASE("bad UTF-8 is an error, and the string stays valid", "[utf8]")
         CHECK(ec == std::errc::illegal_byte_sequence);
     }
 
+    // overlong forms: a value that has a shorter one, at the smallest of each length
+    for (const auto bad :
+         {"\xc0\x80"_nt, "\xc1\xbf"_nt, "\xc0\xaf"_nt, "\xe0\x80\x80"_nt, "\xe0\x9f\xbf"_nt,
+          "\xf0\x80\x80\x80"_nt, "\xf0\x8f\xbf\xbf"_nt, "\xf8\x80\x80\x80\x80"_nt,
+          "\xf8\x87\xbf\xbf\xbf"_nt, "\xfc\x80\x80\x80\x80\x80"_nt, "\xfc\x83\xbf\xbf\xbf\xbf"_nt})
+    {
+        utf8::decode_string(bad, out, &ec);
+        CHECK(ec == std::errc::illegal_byte_sequence);
+    }
+    // the smallest value of each length is not
+    for (const auto good : {"\xc2\x80"_nt, "\xe0\xa0\x80"_nt, "\xf0\x90\x80\x80"_nt,
+                            "\xf8\x88\x80\x80\x80"_nt, "\xfc\x84\x80\x80\x80\x80"_nt})
+    {
+        utf8::decode_string(good, out, &ec);
+        CHECK(!ec);
+    }
+
     out = U"kept";
     utf8::decode_string("fine"_nt, out, &ec);
     CHECK(!ec);                // cleared on success
@@ -138,4 +156,64 @@ TEST_CASE("the exceptions say where they were thrown", "[utf8]")
         CHECK(e.code() == std::errc::illegal_byte_sequence);
         CHECK(e.where().line() != 0);
     }
+}
+
+TEST_CASE("is_valid says what decode would accept, without the code points", "[utf8]")
+{
+    CHECK(utf8::is_valid(std::string_view("")));
+    CHECK(utf8::is_valid(std::string_view("plain ascii")));
+    CHECK(utf8::is_valid(std::string("a\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80")));
+    CHECK(utf8::is_valid(std::string_view("\0", 1))); // a NUL is a character
+    CHECK(
+        utf8::is_valid(encoded(std::vector<int>{0x1, 0x81, 0x801, 0x10001, 0x200001, 0x4000001})));
+
+    const std::string_view bad = "ab\xe2\x82";
+    CHECK(!utf8::is_valid(bad));
+    CHECK(utf8::is_valid_until(bad) == bad.begin() + 2); // where the character that fails starts
+    CHECK(utf8::is_valid_until(std::string_view("ok\xff")) ==
+          std::string_view("ok\xff").begin() + 2);
+    for (const auto bad_text :
+         {"\x80", "\xc0\x80", "\xc0\xaf", "\xc1\xbf", "\xe0\x9f\xbf", "\xf0\x8f\xbf\xbf",
+          "\xf8\x87\xbf\xbf\xbf", "\xfc\x83\xbf\xbf\xbf\xbf", "\xfe", "\xe2\x82\x41"})
+        CHECK(!utf8::is_valid(std::string_view(bad_text)));
+}
+
+TEST_CASE("is_valid and decode agree on every sequence of up to three bytes", "[utf8]")
+{
+    // the first byte takes every value, the next two the values at the edges of the ranges
+    const unsigned edges[] = {0x00, 0x41, 0x7f, 0x80, 0x83, 0x87, 0x88, 0x8f, 0x90, 0x9f,
+                              0xa0, 0xbf, 0xc0, 0xc2, 0xe0, 0xf0, 0xf8, 0xfc, 0xff};
+    for (unsigned lead = 0; lead < 256; ++lead)
+        for (const unsigned b : edges)
+            for (const unsigned c : edges)
+                for (const std::size_t length : {1u, 2u, 3u})
+                {
+                    const char bytes[] = {static_cast<char>(lead), static_cast<char>(b),
+                                          static_cast<char>(c)};
+                    const std::string_view text(bytes, length);
+                    std::vector<std::uint32_t> sink;
+                    const bool decoded_all =
+                        utf8::decode(text, std::back_inserter(sink)).in == text.end();
+                    const auto stop = utf8::is_valid_until(text);
+                    REQUIRE(utf8::is_valid(text) == decoded_all);
+                    REQUIRE((stop == text.end()) == decoded_all);
+                }
+}
+
+TEST_CASE("is_valid and decode agree on the long sequences at the edges", "[utf8]")
+{
+    for (unsigned lead = 0xc0; lead < 0x100; ++lead)
+        for (const unsigned second :
+             {0x7fu, 0x80u, 0x83u, 0x84u, 0x87u, 0x88u, 0x8fu, 0x90u, 0x9fu, 0xa0u, 0xbfu, 0xc0u})
+            for (const std::size_t length : {2u, 3u, 4u, 5u, 6u})
+            {
+                const char bytes[] = {static_cast<char>(lead), static_cast<char>(second),
+                                      static_cast<char>(0x80), static_cast<char>(0x80),
+                                      static_cast<char>(0x80), static_cast<char>(0x80)};
+                const std::string_view text(bytes, length);
+                std::vector<std::uint32_t> sink;
+                const bool decoded_all =
+                    utf8::decode(text, std::back_inserter(sink)).in == text.end();
+                REQUIRE(utf8::is_valid(text) == decoded_all);
+            }
 }

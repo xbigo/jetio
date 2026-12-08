@@ -19,7 +19,7 @@
 
 ## Unit test time
 
-The `jetio_check` target (`jetio-dev check`) runs the unit tests and fails if the whole run takes longer than `JETIO_UNIT_TEST_TIME_LIMIT` seconds (default 3, 0 disables; set it with `-DJETIO_UNIT_TEST_TIME_LIMIT=<seconds>`). Only the total is checked. When it fails, look at the per-test times of `ctest`, or run `jetio_unit_tests -d yes`.
+The `jetio_check` target (`jetio-dev check`) runs the unit tests and fails if the whole run takes longer than `JETIO_UNIT_TEST_TIME_LIMIT` seconds (default 3, 0 disables; set it with `-DJETIO_UNIT_TEST_TIME_LIMIT=<seconds>`). Only the total is checked, and it is a soft limit: it is there so that a unit test is not written as a test of coverage, or without care for its time. It is for the usual state; with a sanitizer, which makes the tests several times slower, it is not checked. When it fails, look at the per-test times of `ctest`, or run `jetio_unit_tests -d yes`.
 
 ## Fuzzing and sanitizers
 

@@ -77,6 +77,7 @@ namespace jio
 
     class path;
     class path_view;
+    template <typename L> class path_concator;
 
     namespace detail
     {
@@ -329,16 +330,18 @@ namespace jio
         /// starts with `..` can take a name of this path away, and the result is not
         /// normalized, which is as it is for a path that is not used to reach the file system:
         /// for that, see scope_to.
+        /// The result is the pieces, to be converted to a path at once (the way of `+` of
+        /// strings, see path_concator): `path p = a / b / c;` allocates once.
         /// @pre !rhs.is_absolute() (critical)
-        [[nodiscard]] inline path operator/(path_view rhs) const;
+        [[nodiscard]] inline path_concator<path_view> operator/(path_view rhs) const;
 
         /// The path that, joined to `base`, makes this one: what is left of this path after the
         /// elements it has in common with `base`, with a `..` for each element that is left of
         /// `base`. The empty path if they are the same.
+        /// @return nothing if there is a `..` left of `base`: the name it stands for is not known
+        ///         (it can only be so for a relative `base`)
         /// @pre both are absolute, or both are relative (critical), and normalized (audit)
-        /// @pre what is left of `base` has no `..` (critical): the names it stands for are not
-        /// known
-        [[nodiscard]] inline path relative_to(path_view base) const;
+        [[nodiscard]] inline std::optional<path> relative_to(path_view base) const;
 
         /// This path with its prefix replaced: `with` joined to what comes after `prefix`.
         /// @pre starts_with(prefix), and what comes after it is relative (critical): it is, unless
@@ -602,7 +605,7 @@ namespace jio
         {
             return path_view(*this).strip_prefix(prefix);
         }
-        [[nodiscard]] path relative_to(path_view base) const
+        [[nodiscard]] std::optional<path> relative_to(path_view base) const
         {
             return path_view(*this).relative_to(base);
         }
@@ -619,7 +622,7 @@ namespace jio
             return path_view(*this).replace_extension(extension);
         }
         [[nodiscard]] path normalize() const { return path_view(*this).normalize(); }
-        [[nodiscard]] path operator/(path_view rhs) const { return path_view(*this) / rhs; }
+        [[nodiscard]] inline path_concator<path_view> operator/(path_view rhs) const;
         [[nodiscard]] path scope_to(path_view base) const
         {
             return path_view(*this).scope_to(base);
@@ -627,10 +630,11 @@ namespace jio
 
         /// This path replaced by its join with `rhs`.
         /// @pre !rhs.is_absolute() (critical)
-        path &operator/=(path_view rhs) { return *this = *this / rhs; }
+        inline path &operator/=(path_view rhs);
 
     private:
         friend class path_view;
+        template <typename> friend class path_concator;
         friend consteval path literals::operator""_path(const char *, std::size_t) noexcept;
 
         // The text and what is known of it, in the way of the library.
@@ -679,6 +683,95 @@ namespace jio
 
     // --- implementation of what is not inline -----------------------------------------------
 
+    namespace detail
+    {
+        /// What the pieces of a join have so far: when to put a `/` between them. The empty path
+        /// is no piece, and nothing follows the root but the name.
+        struct path_join_state
+        {
+            bool any = false;
+            bool root_only = false;
+
+            template <typename Visit> void add(path_view piece, const Visit &visit)
+            {
+                if (piece.empty())
+                    return;
+                if (any && !root_only)
+                    visit(std::string_view("/"));
+                visit(std::string_view(piece.str()));
+                root_only = !any && piece.is_root();
+                any = true;
+            }
+        };
+
+        template <typename T> struct is_path_concator : std::false_type
+        {
+        };
+        template <typename L> struct is_path_concator<path_concator<L>> : std::true_type
+        {
+        };
+    } // namespace detail
+
+    /// What `a / b` is: the pieces of a join, not a path. It converts to a path only as an
+    /// rvalue, so `path p = a / b / c;` allocates once and copies each piece once (the way of the
+    /// concator of strings), and `auto x = a / b; path p = x;` does not compile.
+    /// A path_concator refers to the paths it joins: it must not outlive the full expression that
+    /// made it, so never keep one in a variable.
+    template <typename L> class path_concator
+    {
+    public:
+        /// The path of the pieces.
+        /// @throws std::length_error if it would be longer than max_size(), std::bad_alloc
+        [[nodiscard]] path to_path() const
+        {
+            string text = detail::build_from_pieces<char, std::char_traits<char>>(
+                default_resource(),
+                [&](const auto &visit)
+                {
+                    detail::path_join_state state;
+                    visit_pieces_(visit, state);
+                });
+            const bool normalized = detail::is_normalized_text(text);
+            return path::make_(std::move(text), normalized);
+        }
+
+        operator path() const && { return to_path(); }
+
+        /// The join with one more path.
+        /// @pre !rhs.is_absolute() (critical)
+        [[nodiscard]] path_concator<path_concator> operator/(path_view rhs) const
+        {
+            JIO_Expects_critical(!rhs.is_absolute());
+            return path_concator<path_concator>(*this, rhs);
+        }
+
+    private:
+        template <typename> friend class path_concator;
+        friend class path_view;
+
+        path_concator(const L &left, path_view right) : m_left(left), m_right(right) {}
+
+        template <typename Visit>
+        void visit_pieces_(const Visit &visit, detail::path_join_state &state) const
+        {
+            if constexpr (detail::is_path_concator<L>::value)
+                m_left.visit_pieces_(visit, state);
+            else
+                state.add(m_left, visit);
+            state.add(m_right, visit);
+        }
+
+        L m_left;
+        path_view m_right;
+    };
+
+    inline path_concator<path_view> path::operator/(path_view rhs) const
+    {
+        return path_view(*this) / rhs;
+    }
+
+    inline path &path::operator/=(path_view rhs) { return *this = (*this / rhs).to_path(); }
+
     template <typename Text> path path::from_text_(Text &&text, path_flags flags, error_code_ptr ec)
     {
         clear_error(ec);
@@ -713,23 +806,13 @@ namespace jio
         return path::make_(detail::processed_text(m_text, true), true);
     }
 
-    inline path path_view::operator/(path_view rhs) const
+    inline path_concator<path_view> path_view::operator/(path_view rhs) const
     {
         JIO_Expects_critical(!rhs.is_absolute());
-        string text;
-        if (rhs.empty())
-            text = string(m_text);
-        else if (empty())
-            text = string(rhs.m_text);
-        else if (is_root())
-            text = concat(m_text, rhs.m_text);
-        else
-            text = concat(m_text, "/"_nt, rhs.m_text);
-        const bool normalized = detail::is_normalized_text(text);
-        return path::make_(std::move(text), normalized);
+        return path_concator<path_view>(*this, rhs);
     }
 
-    inline path path_view::relative_to(path_view base) const
+    inline std::optional<path> path_view::relative_to(path_view base) const
     {
         JIO_Expects_critical(is_absolute() == base.is_absolute());
         JIO_Expects_audit(is_normalized() && base.is_normalized());
@@ -737,7 +820,8 @@ namespace jio
         std::string text;
         for (const path_view up : std::ranges::subrange(theirs, base.end()))
         {
-            JIO_Expects_critical(up.str() != ".."_nt);
+            if (up.str() == ".."_nt)
+                return std::nullopt;
             text += text.empty() ? ".." : "/..";
         }
         if (mine != end())
@@ -754,12 +838,12 @@ namespace jio
     {
         const path_view rest = strip_prefix(prefix);
         JIO_Expects_critical(!rest.is_absolute());
-        return with / rest;
+        return (with / rest).to_path();
     }
 
     inline path path_view::replace_filename(path_view name) const
     {
-        return parent() / name;
+        return (parent() / name).to_path();
     }
 
     inline path path_view::replace_extension(path_view extension) const
@@ -779,7 +863,7 @@ namespace jio
         if (!scopable())
             set_error_or_throw<invalid_path>(nullptr, std::errc::invalid_argument,
                                              "the path is not below the one it is scoped to");
-        return base / *this;
+        return (base / *this).to_path();
     }
 
     inline namespace literals

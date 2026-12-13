@@ -41,7 +41,7 @@ namespace
         // a path is the fold of its elements
         path folded;
         for (const path_view element : p)
-            folded = element.is_root() ? path(path_view(element)) : folded / element;
+            folded = element.is_root() ? path(path_view(element)) : (folded / element).to_path();
         require(folded == p);
 
         // normalize is idempotent and gives a normalized path
@@ -60,9 +60,9 @@ namespace
         {
             require(p.strip_prefix(p.parent()) == name);
             if (p.is_normalized())
-                require(p.parent() / name == p);
+                require((p.parent() / name).to_path() == p);
             if (p.is_normalized())
-                require(p.relative_to(p).empty());
+                require(p.relative_to(p)->empty());
         }
         else
         {

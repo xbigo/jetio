@@ -234,7 +234,7 @@ TEST_CASE("a prefix is made of whole elements", "[path]")
 TEST_CASE("relative_to: the path that, joined to the base, makes this one", "[path]")
 {
     const auto relative = [](const char *p, const char *base)
-    { return std::string(std::string_view(make(p).relative_to(make(base)).str())); };
+    { return std::string(std::string_view(make(p).relative_to(make(base))->str())); };
     CHECK(relative("a/b/c", "a") == "b/c");
     CHECK(relative("a/b", "a/b") == "");
     CHECK(relative("a", "a/b/c") == "../..");
@@ -246,10 +246,15 @@ TEST_CASE("relative_to: the path that, joined to the base, makes this one", "[pa
     CHECK(relative("", "a") == "..");
     CHECK(relative("a", "") == "a");
 
+    // a `..` left of the base is a name that is not known
+    CHECK(!make("a").relative_to(make("../x")));
+    CHECK(!make("a").relative_to(make("..")).has_value());
+    CHECK(make("../a").relative_to(make("../b")).value().str() == "../a"_nt);
+
     // and it is the one: base / relative is this, when there is no `..` to take a name away
     const path base = make("/x/y");
     const path target = make("/x/z/w");
-    CHECK((base / target.relative_to(base)).normalize() == target);
+    CHECK(path(base / *target.relative_to(base)).normalize() == target);
 }
 
 TEST_CASE("a path_view becomes a path without a word, a path only by a copy", "[path]")
@@ -359,21 +364,34 @@ TEST_CASE("a literal is checked", "[path]")
 
 TEST_CASE("join puts a path below another", "[path]")
 {
-    CHECK(("a"_path / "b"_path).str() == "a/b"_nt);
-    CHECK(("/a"_path / "b/c"_path).str() == "/a/b/c"_nt);
-    CHECK(("/"_path / "a"_path).str() == "/a"_nt); // no separator after the root
-    CHECK((""_path / "a"_path).str() == "a"_nt);   // the empty path is the unit
-    CHECK(("a"_path / ""_path).str() == "a"_nt);
-    CHECK((""_path / ""_path).empty());
-    CHECK(("/"_path / ""_path).str() == "/"_nt);
+    CHECK(path("a"_path / "b"_path).str() == "a/b"_nt);
+    CHECK(path("/a"_path / "b/c"_path).str() == "/a/b/c"_nt);
+    CHECK(path("/"_path / "a"_path).str() == "/a"_nt); // no separator after the root
+    CHECK(path(""_path / "a"_path).str() == "a"_nt);   // the empty path is the unit
+    CHECK(path("a"_path / ""_path).str() == "a"_nt);
+    CHECK(path(""_path / ""_path).empty());
+    CHECK(path("/"_path / ""_path).str() == "/"_nt);
 
-    CHECK(("a"_path / "b"_path).is_normalized());
+    CHECK(path("a"_path / "b"_path).is_normalized());
     // a `..` takes a name away, and the path is not normalized: it is for scope_to to refuse
-    CHECK(("/abs/path"_path / "../b"_path).str() == "/abs/path/../b"_nt);
-    CHECK(!("/abs/path"_path / "../b"_path).is_normalized());
-    CHECK(("../a"_path / "../b"_path).is_normalized() == false);
-    CHECK((""_path / "../b"_path).is_normalized());
-    CHECK((path_view("/a"_path) / path_view("b"_path)).str() == "/a/b"_nt);
+    CHECK(path("/abs/path"_path / "../b"_path).str() == "/abs/path/../b"_nt);
+    CHECK(!path("/abs/path"_path / "../b"_path).is_normalized());
+    CHECK(path("../a"_path / "../b"_path).is_normalized() == false);
+    CHECK(path(""_path / "../b"_path).is_normalized());
+    CHECK(path(path_view("/a"_path) / path_view("b"_path)).str() == "/a/b"_nt);
+}
+
+TEST_CASE("a chain of joins is one path, made at once", "[path]")
+{
+    const path a = "a"_path;
+    const path root = "/"_path;
+    path p = a / "b"_path / "c/d"_path;
+    CHECK(p.str() == "a/b/c/d"_nt);
+    CHECK((root / ""_path / "x"_path / ""_path / "y"_path).to_path().str() == "/x/y"_nt);
+    CHECK((""_path / ""_path / a).to_path().str() == "a"_nt);
+    CHECK((root / "../x"_path / "y"_path).to_path().is_normalized() == false);
+    static_assert(std::is_convertible_v<path_concator<path_view> &&, path>);
+    static_assert(!std::is_convertible_v<const path_concator<path_view> &, path>);
 }
 
 TEST_CASE("scope_to places a path below another and cannot leave it", "[path]")
@@ -451,8 +469,8 @@ TEST_CASE("the operator / joins, and /= replaces the path by the join", "[path]"
     p /= path();
     p /= "c/d"_path;
     CHECK(p.str() == "/a/b/c/d"_nt);
-    CHECK((p / "e"_path).str() == "/a/b/c/d/e"_nt);
-    CHECK((path_view(p) / path_view("e"_path)).str() == "/a/b/c/d/e"_nt);
+    CHECK(path(p / "e"_path).str() == "/a/b/c/d/e"_nt);
+    CHECK(path(path_view(p) / path_view("e"_path)).str() == "/a/b/c/d/e"_nt);
 }
 
 TEST_CASE("relative_part is the path without its root", "[path]")

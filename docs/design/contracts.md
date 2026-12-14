@@ -19,7 +19,9 @@ Header: `jio/std/contract.hpp`: the contract facility is a language extension, a
 - If the caller can check a condition with the public interface and the device behaves deterministically, it is a precondition. Conditions that depend on state that can change behind the device's back (file size) are errors.
 - Data that the program does not control is never a precondition, however wrong it is: a malformed or malicious file, network input, anything a user can supply or edit. Errors in it are errors, reported as such, whatever it costs the caller to check. (A configuration that users cannot edit is under the control of the program and is not covered.)
 
-Errors are handled by exception safety in general, by `error_code` for the failures of a specific IO operation, and later perhaps by an interface in the style of a monad (a value or an error) on top.
+Errors are handled by exception safety in general, by `error_code` for the failures of a specific IO operation, and by `std::expected` made on top of that (`attempt`, `attempt_make`, see [io protocol](io-protocol.md)).
+
+A contract violation never throws and is not tested at run time, except in the tests of the contract facility itself.
 
 Pointer parameters may always be null, references never are. Only the exceptions to that are documented.
 

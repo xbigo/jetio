@@ -11,7 +11,7 @@
 //                  own for the other parts (utf8::invalid_utf8_code, ...), all derived from
 //                  jio::exception
 //
-// attempt and make_device turn the first form into a std::expected, to be composed with
+// attempt and attempt_make turn the first form into a std::expected, to be composed with
 // and_then, transform and or_else.
 
 #include <jio/std/contract.hpp>
@@ -152,7 +152,7 @@ namespace jio
     /// that wants it keeps `&ec`, which outlives the device, and does not use this function.
     template <typename T, typename... Args>
         requires std::constructible_from<T, Args..., error_code_ptr>
-    [[nodiscard]] std::expected<T, error_code> make_device(Args &&...args)
+    [[nodiscard]] std::expected<T, error_code> attempt_make(Args &&...args)
     {
         try
         {

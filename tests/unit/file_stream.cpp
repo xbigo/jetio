@@ -282,3 +282,21 @@ TEST_CASE("a write that fails reports it and writes nothing", "[file_stream]")
     CHECK_THROWS_AS(jio::write(full, data), io_error);
 }
 #endif
+
+TEST_CASE("make_device gives the device, or the error of the open", "[file_stream]")
+{
+    temp_file file;
+    const auto missing = make_device<file_reader>(file.get());
+    REQUIRE(!missing);
+    CHECK(missing.error() == std::errc::no_such_file_or_directory);
+
+    auto made = make_device<file_device>(file.get(), open_mode::create);
+    REQUIRE(made);
+    CHECK(jio::write(*made, bytes(3)).empty());
+    CHECK(made->size() == 3);
+
+    // it goes on with the operations of the device
+    const auto file_size = make_device<file_reader>(file.get()).and_then(
+        [](file_reader &&reader) { return attempt(&file_reader::size, reader); });
+    CHECK(file_size.value() == 3);
+}

@@ -1,5 +1,8 @@
 #include <jio/error.hpp>
+#include <jio/memory.hpp>
 
+#include <expected>
+#include <new>
 #include <source_location>
 #include <string>
 #include <string_view>
@@ -74,4 +77,73 @@ TEST_CASE("io_error is one of the exceptions of the library", "[error]")
 {
     static_assert(std::is_base_of_v<exception, io_error>);
     static_assert(std::is_base_of_v<std::system_error, exception>);
+}
+
+namespace
+{
+    int halve(int n, error_code_ptr ec)
+    {
+        if (n % 2 != 0)
+        {
+            set_error_or_throw(ec, std::errc::invalid_argument);
+            return 0;
+        }
+        clear_error(ec);
+        return n / 2;
+    }
+
+    void check_even(int n, error_code_ptr ec)
+    {
+        if (n % 2 != 0)
+            set_error_or_throw(ec, std::errc::invalid_argument);
+        else
+            clear_error(ec);
+    }
+} // namespace
+
+TEST_CASE("attempt gives the result, or the error", "[error]")
+{
+    const auto four = attempt(halve, 8);
+    static_assert(std::is_same_v<decltype(four), const std::expected<int, error_code>>);
+    REQUIRE(four);
+    CHECK(*four == 4);
+
+    const auto odd = attempt(halve, 7);
+    REQUIRE(!odd);
+    CHECK(odd.error() == std::errc::invalid_argument);
+
+    CHECK(attempt(check_even, 2).has_value());
+    CHECK(attempt(check_even, 3).error() == std::errc::invalid_argument);
+}
+
+TEST_CASE("attempt composes with the operations of expected", "[error]")
+{
+    const auto quarter = attempt(halve, 8).and_then([](int n) { return attempt(halve, n); });
+    CHECK(quarter.value() == 2);
+
+    const auto odd_half = attempt(halve, 6).and_then([](int n) { return attempt(halve, n); });
+    CHECK(odd_half.error() == std::errc::invalid_argument);
+
+    const auto recovered = attempt(halve, 5).or_else([](error_code) -> std::expected<int, error_code>
+                                                     { return -1; });
+    CHECK(recovered.value() == -1);
+}
+
+TEST_CASE("attempt calls the operations of a device", "[error]")
+{
+    memory_device<> device(
+        vector_buffer_represent{{std::byte{1}, std::byte{2}, std::byte{3}}, 0});
+    CHECK(attempt(&memory_device<>::size, device).value() == 3);
+
+    std::byte storage[2];
+    const auto got = attempt(jio::read, device, mutable_buffer(storage));
+    REQUIRE(got);
+    CHECK(got->size() == 2);
+    CHECK(attempt(jio::seek, device, offset64_t{1}).value() == 1);
+}
+
+TEST_CASE("an exception is not an error code: attempt lets it through", "[error]")
+{
+    const auto throws = [](error_code_ptr) -> int { throw std::bad_alloc(); };
+    CHECK_THROWS_AS(attempt(throws), std::bad_alloc);
 }

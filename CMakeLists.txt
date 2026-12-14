@@ -14,6 +14,7 @@ list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 option(JETIO_BUILD_TESTS "Build the unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(JETIO_BUILD_BENCHMARKS "Build the micro-benchmarks" OFF)
 option(JETIO_BUILD_FUZZERS "Build the fuzz targets (needs clang with libFuzzer)" OFF)
+option(JETIO_BUILD_EXAMPLES "Build and run the examples of docs/examples" ${PROJECT_IS_TOP_LEVEL})
 option(JETIO_BUILD_TOOLS "Build the command-line tools" ${PROJECT_IS_TOP_LEVEL})
 option(JETIO_INSTALL "Generate install rules" ${PROJECT_IS_TOP_LEVEL})
 option(JETIO_BENCH_AND_FUZZ_IN_ALL
@@ -104,6 +105,11 @@ endif()
 
 if(JETIO_BUILD_TOOLS)
     add_subdirectory(tools)
+endif()
+
+if(JETIO_BUILD_EXAMPLES)
+    enable_testing()
+    add_subdirectory(docs/examples)
 endif()
 
 if(JETIO_INSTALL)

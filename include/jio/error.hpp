@@ -10,10 +10,15 @@
 //   ec == nullptr  the operation throws on failure: io_error for the devices, a type of its
 //                  own for the other parts (utf8::invalid_utf8_code, ...), all derived from
 //                  jio::exception
+//
+// attempt and make_device turn the first form into a std::expected, to be composed with
+// and_then, transform and or_else.
 
 #include <jio/std/contract.hpp>
 
 #include <concepts>
+#include <expected>
+#include <functional>
 #include <source_location>
 #include <string>
 #include <system_error>
@@ -111,5 +116,51 @@ namespace jio
                             std::source_location where = std::source_location::current())
     {
         set_error_or_throw<Exception>(ec, make_error_code(e), message, where);
+    }
+
+    /// Calls `f(args..., &ec)` and gives its result, or the error if `ec` was set. A failed
+    /// operation has made no progress (see the io protocol), so the result is not lost.
+    /// @return std::expected<R, error_code>, R being what `f` returns
+    template <typename F, typename... Args>
+        requires std::invocable<F, Args..., error_code_ptr> &&
+                 (!std::is_reference_v<std::invoke_result_t<F, Args..., error_code_ptr>>)
+    [[nodiscard]] auto attempt(F &&f, Args &&...args)
+        -> std::expected<std::invoke_result_t<F, Args..., error_code_ptr>, error_code>
+    {
+        using result = std::invoke_result_t<F, Args..., error_code_ptr>;
+        error_code ec;
+        if constexpr (std::is_void_v<result>)
+        {
+            std::invoke(std::forward<F>(f), std::forward<Args>(args)..., &ec);
+            if (ec)
+                return std::unexpected(ec);
+            return {};
+        }
+        else
+        {
+            result value = std::invoke(std::forward<F>(f), std::forward<Args>(args)..., &ec);
+            if (ec)
+                return std::unexpected(ec);
+            return value;
+        }
+    }
+
+    /// Makes a `T` by its constructor that takes a trailing `error_code_ptr`, or gives the error.
+    /// The constructor is given no error code, since a device keeps it to report a failure of
+    /// its destructor and a local one would not outlive the result: the failure of the
+    /// constructor is thrown and caught here, and one of the destructor is dropped. A program
+    /// that wants it keeps `&ec`, which outlives the device, and does not use this function.
+    template <typename T, typename... Args>
+        requires std::constructible_from<T, Args..., error_code_ptr>
+    [[nodiscard]] std::expected<T, error_code> make_device(Args &&...args)
+    {
+        try
+        {
+            return T(std::forward<Args>(args)..., error_code_ptr{});
+        }
+        catch (const exception &e)
+        {
+            return std::unexpected(e.code());
+        }
     }
 } // namespace jio

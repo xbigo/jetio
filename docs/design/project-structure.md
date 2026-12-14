@@ -10,6 +10,7 @@ tools/cpp/       C++ command-line tools
 tools/py/        Python commands (jetio-dev)
 cmake/           Project CMake modules and package config template
 docs/            Documentation
+docs/examples/   Examples for the users of the library, built and run with the tests
 ```
 
 ## Decisions
@@ -21,5 +22,7 @@ docs/            Documentation
 - The project is called JetIO (repository, CMake project and package, target `jetio::jetio`, CMake variables `JETIO_*`, tools), the code is `jio`: namespace `jio`, headers in `<jio/...>`, macros `JIO_*`; `jio/jio.hpp` includes all public headers. `jio` is shorter in symbol names of template heavy code, and no known C++ project uses it.
 - Headers: `types.hpp`, `error.hpp`, `iocore.hpp` (protocol), `memory.hpp`, `pseudo.hpp`, `adaptor.hpp`, `cache_view.hpp`, `algorithm.hpp`, `version.hpp`, `file_stream.hpp`, `path.hpp` (with `path_io.hpp` and `native_path.hpp`), and `string_algo/` (see [string algorithms](string-algo.md)).
 - `include/jio/std/` holds the language extensions, things the language or the standard library should have (today: `contract.hpp`, `string_view_concepts.hpp`, `string_view.hpp` (nd, ns and nt), `string_view_io.hpp`, `string.hpp` (the owning string), `string_io.hpp`, `utility.hpp`, `fixed_vector.hpp`). They do not depend on the rest of the library. Their namespace is `jio` and their macros start with `JIO_`; a `jio::std` namespace would hide the real `std`.
+
+Every `.cpp` under `docs/examples/` is an example, an executable named `jetio_example_<name>` that ctest runs (label `example`, option `JETIO_BUILD_EXAMPLES`), so that an example does not rot. An example that does not depend on a particular device uses the memory device.
 
 The unit test sources are found the same way: every `.cpp` under `tests/unit/` is a test source. Every `.cpp` under `tests/bench/` is part of the one executable `jetio_benchmarks`, and a subset is run with `--benchmark_filter=<regex>`. Every `.cpp` under `tests/fuzz/` is a fuzz target named after the file (`jetio_fuzz_<name>`), since libFuzzer has one entry point per executable.

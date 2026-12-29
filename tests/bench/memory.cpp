@@ -12,7 +12,7 @@ namespace
 {
     constexpr std::size_t device_size = 1 << 16;
 
-    jio::memory_device<> make_device()
+    jio::memory_device<> make_memory_device()
     {
         return jio::memory_device<>(
             jio::vector_buffer_represent{std::vector<std::byte>(device_size), 0});
@@ -21,7 +21,7 @@ namespace
 
 static void memory_read(benchmark::State &state)
 {
-    auto device = make_device();
+    auto device = make_memory_device();
     std::vector<std::byte> out(static_cast<std::size_t>(state.range(0)));
     for (auto _ : state)
     {
@@ -34,7 +34,7 @@ BENCHMARK(memory_read)->Arg(16)->Arg(256)->Arg(4096);
 
 static void memory_write(benchmark::State &state)
 {
-    auto device = make_device();
+    auto device = make_memory_device();
     const std::vector<std::byte> data(static_cast<std::size_t>(state.range(0)));
     for (auto _ : state)
     {
@@ -47,7 +47,7 @@ BENCHMARK(memory_write)->Arg(16)->Arg(256)->Arg(4096);
 
 static void memory_view_rd(benchmark::State &state)
 {
-    auto device = make_device();
+    auto device = make_memory_device();
     for (auto _ : state)
         benchmark::DoNotOptimize(jio::view_rd(device, {128, 128 + state.range(0)}));
 }
@@ -56,7 +56,7 @@ BENCHMARK(memory_view_rd)->Arg(16)->Arg(4096);
 // Many small reads: the case where per-call checks matter most.
 static void memory_read_small_sequence(benchmark::State &state)
 {
-    auto device = make_device();
+    auto device = make_memory_device();
     std::array<std::byte, 4> out;
     for (auto _ : state)
     {

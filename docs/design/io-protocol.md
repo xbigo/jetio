@@ -79,7 +79,7 @@ Checked by the operations of namespace `jio`, for every device, whether it provi
 
 ### Memory represents
 
-`vector_buffer_represent` (growable, owns), `mutable_buffer_represent` and `const_buffer_represent` (fixed size, borrowed). A custom represent has the members `data` and `pos`, or the accessors `data()`, `pos()` and `pos(size_t)`; `data` is a contiguous range of `std::byte`. Writing and truncating require a writable respectively resizable `data`.
+`vector_buffer_represent` (growable, owns), `vector_ref_represent` (growable, borrowed: the vector and the offset are the caller's), `mutable_buffer_represent` and `const_buffer_represent` (fixed size, borrowed). A custom represent has the members `data` and `pos`, or the accessors `data()`, `pos()` and `pos(size_t)`; `data` is a contiguous range of `std::byte`. Writing and truncating require a writable respectively resizable `data`.
 
 A write to a fixed-size represent stores what fits, then reports `errc::no_space_on_device` and returns the rest. Every other memory device operation gives the strong guarantee.
 

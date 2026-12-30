@@ -6,6 +6,7 @@
 // a type that has either the members `data` and `pos`, or the accessors `data()` and `pos()`
 // with `pos(size_t)` as setter. `data` is a contiguous range of std::byte.
 //   vector_buffer_represent   owns a growable std::vector<std::byte>
+//   vector_ref_represent      refers to a growable std::vector<std::byte> of the caller
 //   mutable_buffer_represent  refers to fixed-size writable memory
 //   const_buffer_represent    refers to fixed-size read-only memory
 
@@ -135,6 +136,12 @@ namespace jio
     {
         std::vector<std::byte> data;
         std::size_t pos{0};
+    };
+
+    struct vector_ref_represent
+    {
+        std::vector<std::byte> &data;
+        std::size_t &pos;
     };
 
     /// A device over memory: [ sequence, random_access, forward_access ] [ reader, is_eofer, sizer,

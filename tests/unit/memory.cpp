@@ -204,6 +204,31 @@ TEST_CASE("an error code is cleared on success", "[memory]")
     CHECK(!ec);
 }
 
+TEST_CASE("a device over a vector of the caller", "[memory]")
+{
+    static_assert(truncatable_represent<vector_ref_represent>);
+    std::vector<std::byte> storage = bytes(4);
+    std::size_t pos = 2;
+    memory_device<vector_ref_represent> device(vector_ref_represent{storage, pos});
+
+    CHECK(device.size() == 4);
+    CHECK(offset(device) == 2);
+
+    // the vector grows with the writes, and the caller sees the data and the offset
+    CHECK(jio::write(device, bytes(6, 10)).empty());
+    CHECK(storage.size() == 8);
+    CHECK(storage[2] == std::byte{10});
+    CHECK(storage[7] == std::byte{15});
+    CHECK(pos == 8);
+
+    CHECK(jio::truncate(device, 3) == 3);
+    CHECK(storage.size() == 3);
+
+    // a change of the vector by the caller is seen by the device
+    storage.push_back(std::byte{99});
+    CHECK(device.size() == 4);
+}
+
 TEST_CASE("fixed size writable memory", "[memory]")
 {
     std::array<std::byte, 8> storage{};

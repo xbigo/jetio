@@ -428,6 +428,13 @@ TEST_CASE("scope_to places a path below another and cannot leave it", "[path]")
     CHECK_THROWS_AS(make("../b").scope_to("/base"_path), invalid_path);
     CHECK_THROWS_AS("/etc"_path.scope_to("/base"_path), invalid_path);
     CHECK_THROWS_AS(make("..").scope_to("/base"_path), invalid_path);
+
+    // with an error code: no throw, an empty path, and the code is cleared on success
+    error_code ec;
+    CHECK("/etc"_path.scope_to("/base"_path, &ec).empty());
+    CHECK(ec == std::errc::invalid_argument);
+    CHECK("a"_path.scope_to("/base"_path, &ec).str() == "/base/a"_nt);
+    CHECK(!ec);
 }
 
 TEST_CASE("parent drops the last element, and the root and the empty path are their own", "[path]")

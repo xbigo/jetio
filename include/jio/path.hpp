@@ -24,8 +24,9 @@
 //
 // The operations are members of path_view, and path forwards to them (the ones that make a path
 // are in path_view too, since they take the text of a path): is_absolute, is_root, is_normalized,
-// parent, filename, stem, extension, relative_part, normalize, scopable, scope_to, and `/` for
-// the join of two paths.
+// scopable, parent, filename, stem, extension, relative_part, starts_with, strip_prefix,
+// is_extension, normalize, relative_to, replace_prefix, replace_filename, replace_extension,
+// scope_to, and `/` for the join of two paths.
 
 #include <jio/error.hpp>
 #include <jio/std/contract.hpp>
@@ -186,7 +187,12 @@ namespace jio
         inline string processed_text(std::string_view text, bool normalize)
         {
             const bool absolute = is_absolute_text(text);
-            std::vector<std::string_view> names;
+            // The result is no longer than the text, and is its own stack of names.
+            std::string result;
+            result.reserve(text.size());
+            if (absolute)
+                result.push_back('/');
+            const std::size_t root = result.size();
             text_iterator name = text.begin() + (absolute ? 1 : 0);
             while (name != text.end())
             {
@@ -195,20 +201,20 @@ namespace jio
                 name = end == text.end() ? end : end + 1;
                 if (piece.empty() || (normalize && piece == "."))
                     continue;
-                if (!normalize || piece != "..")
-                    names.push_back(piece);
-                else if (!names.empty() && names.back() != "..")
-                    names.pop_back();
-                else if (!absolute)
-                    names.push_back(piece);
-            }
-            std::string result = absolute ? "/" : "";
-            bool separate = false;
-            for (const std::string_view piece : names)
-            {
-                if (separate)
+                if (normalize && piece == "..")
+                {
+                    const std::size_t last = result.find_last_of('/') + 1; // npos + 1 is 0
+                    const bool has_name = last < result.size();
+                    if (has_name && std::string_view(result).substr(last) != "..")
+                    {
+                        result.resize(last > root ? last - 1 : root);
+                        continue;
+                    }
+                    if (absolute)
+                        continue;
+                }
+                if (result.size() > root)
                     result.push_back('/');
-                separate = true;
                 result.append(piece);
             }
             return string(std::string_view(result));
@@ -273,7 +279,7 @@ namespace jio
 
         /// The path without its last element; the empty path for a relative path of one element,
         /// the root for an absolute path of one name. The root and the empty path are their own
-        /// parent: no parent is found by comparing with the path.
+        /// parent: repeating parent() ends at a fixed point.
         [[nodiscard]] constexpr path_view parent() const noexcept
         {
             if (m_text.empty() || is_root())
@@ -376,8 +382,9 @@ namespace jio
 
         /// The join of this path, of the outside, below `base`, which cannot leave `base`: the
         /// one that is for a path that is going to reach the file system.
-        /// @throws invalid_path if !scopable()
-        [[nodiscard]] inline path scope_to(path_view base) const;
+        /// @throws invalid_path if !scopable() and ec is null; else the error is stored (the
+        ///         path is empty), and ec is cleared on success
+        [[nodiscard]] inline path scope_to(path_view base, error_code_ptr ec = nullptr) const;
 
     private:
         friend class path;
@@ -637,11 +644,14 @@ namespace jio
         {
             return path_view(*this).replace_extension(extension);
         }
-        [[nodiscard]] path normalize() const { return path_view(*this).normalize(); }
-        [[nodiscard]] inline path_concator<path_view> operator/(path_view rhs) const;
-        [[nodiscard]] path scope_to(path_view base) const
+        [[nodiscard]] path normalize() const
         {
-            return path_view(*this).scope_to(base);
+            return m_normalized ? *this : path_view(*this).normalize();
+        }
+        [[nodiscard]] inline path_concator<path_view> operator/(path_view rhs) const;
+        [[nodiscard]] path scope_to(path_view base, error_code_ptr ec = nullptr) const
+        {
+            return path_view(*this).scope_to(base, ec);
         }
 
         /// This path replaced by its join with `rhs`.
@@ -833,21 +843,33 @@ namespace jio
         JIO_Expects_critical(is_absolute() == base.is_absolute());
         JIO_Expects_audit(is_normalized() && base.is_normalized());
         const auto [mine, theirs] = std::ranges::mismatch(*this, base);
-        std::string text;
+        std::size_t ups = 0;
         for (const path_view up : std::ranges::subrange(theirs, base.end()))
         {
             if (up.str() == ".."_nt)
                 return std::nullopt;
-            text += text.empty() ? ".." : "/..";
+            ++ups;
         }
-        if (mine != end())
-        {
-            if (!text.empty())
-                text.push_back('/');
-            text.append(std::string_view(detail::part_of((*mine).str().begin(), m_text.end())));
-        }
+        const bool rest = mine != end();
+        string text = detail::build_from_pieces<char, std::char_traits<char>>(
+            default_resource(),
+            [&](const auto &visit)
+            {
+                for (std::size_t i = 0; i < ups; ++i)
+                {
+                    if (i != 0)
+                        visit(std::string_view("/"));
+                    visit(std::string_view(".."));
+                }
+                if (rest)
+                {
+                    if (ups != 0)
+                        visit(std::string_view("/"));
+                    visit(std::string_view(detail::part_of((*mine).str().begin(), m_text.end())));
+                }
+            });
         const bool normalized = detail::is_normalized_text(text);
-        return path::make_(string(std::string_view(text)), normalized);
+        return path::make_(std::move(text), normalized);
     }
 
     inline path path_view::replace_prefix(path_view prefix, path_view with) const
@@ -872,11 +894,15 @@ namespace jio
         return path::make_(std::move(text), normalized);
     }
 
-    inline path path_view::scope_to(path_view base) const
+    inline path path_view::scope_to(path_view base, error_code_ptr ec) const
     {
+        clear_error(ec);
         if (!scopable())
-            set_error_or_throw<invalid_path>(nullptr, std::errc::invalid_argument,
+        {
+            set_error_or_throw<invalid_path>(ec, std::errc::invalid_argument,
                                              "the path is not below the one it is scoped to");
+            return path();
+        }
         return (base / *this).to_path();
     }
 

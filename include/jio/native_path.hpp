@@ -6,25 +6,22 @@
 // path of the outside below a directory, see scope_to. For the rules of Windows (volumes, `\`,
 // UTF-16) see docs/design/path.md; they are not implemented yet.
 
-#include <jio/error.hpp>
 #include <jio/path.hpp>
+#include <jio/std/contract.hpp>
 #include <jio/std/string_view.hpp>
+
+#if defined(_WIN32)
+#error "to_native is not implemented for Windows yet"
+#endif
 
 namespace jio
 {
     /// POSIX: the path itself, which is the string of the system, with no copy; no decoding.
-    /// @return the text of the path, terminated; it is empty (and ec is set) if the path is not
-    ///         normalized
-    /// @throws invalid_path if ec is null and the path is not normalized
-    [[nodiscard]] inline nt_string_view to_native(const path &p, error_code_ptr ec = nullptr)
+    /// @return the text of the path, terminated
+    /// @pre p.is_normalized() (critical)
+    [[nodiscard]] inline nt_string_view to_native(const path &p) noexcept
     {
-        clear_error(ec);
-        if (!p.is_normalized())
-        {
-            set_error_or_throw<invalid_path>(ec, std::errc::invalid_argument,
-                                             "only a normalized path is converted");
-            return {};
-        }
+        JIO_Expects_critical(p.is_normalized());
         return nt_string_view(p.str());
     }
 } // namespace jio

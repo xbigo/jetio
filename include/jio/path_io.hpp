@@ -1,8 +1,8 @@
 #pragma once
 
 // Output of paths: operator<< and std::format write the text, as a string, not the elements, which
-// a path being a range would otherwise make of it. Apart from the path for the reason that
-// string_io.hpp is apart from the string.
+// a path being a range would otherwise make of it. Kept apart from path.hpp, as string_io.hpp is
+// from the string.
 
 #include <jio/path.hpp>
 

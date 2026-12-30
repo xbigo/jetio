@@ -98,7 +98,7 @@ namespace jio
 
     /// Reports a failure of a device: io_error.
     /// @pre e != error_code()
-    /// @throws io_error carrying e if ec is null
+    /// @throws if ec is null
     inline void set_error_or_throw(error_code_ptr ec, error_code e,
                                    std::source_location where = std::source_location::current())
     {

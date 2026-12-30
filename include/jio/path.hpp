@@ -123,8 +123,7 @@ namespace jio
             const text_iterator after = std::ranges::find(std::reverse_iterator(name.end()),
                                                           std::reverse_iterator(name.begin()), '.')
                                             .base();
-            const text_iterator other =
-                std::ranges::find_if(name, [](char c) { return c != '.'; });
+            const text_iterator other = std::ranges::find_if(name, [](char c) { return c != '.'; });
             if (after == name.begin() || other > after - 1)
                 return name.end();
             return after - 1;
@@ -382,8 +381,8 @@ namespace jio
 
         /// The join of this path, of the outside, below `base`, which cannot leave `base`: the
         /// one that is for a path that is going to reach the file system.
-        /// @throws invalid_path if !scopable() and ec is null; else the error is stored (the
-        ///         path is empty), and ec is cleared on success
+        /// @throws if !scopable() and ec is null; else the error is stored (the path is empty),
+        ///         and ec is cleared on success
         [[nodiscard]] inline path scope_to(path_view base, error_code_ptr ec = nullptr) const;
 
     private:
@@ -569,8 +568,8 @@ namespace jio
         /// skips, and, after what the flags do with it, grammatical (no empty node). It is kept,
         /// and whether it is normalized is remembered. On an error the path is empty, and the
         /// text of the rvalue overload is not taken.
-        /// @throws invalid_path if ec is null: UTF-8 or NUL (illegal_byte_sequence), an empty node
-        ///         without merge_separators
+        /// @throws if ec is null and the text is not UTF-8 or has a NUL (illegal_byte_sequence), or
+        ///         has an empty node without merge_separators
         explicit path(const string &text, path_flags flags = path_flags::standard,
                       error_code_ptr ec = nullptr)
             : path(from_text_(text, flags, ec))
@@ -747,7 +746,7 @@ namespace jio
     {
     public:
         /// The path of the pieces.
-        /// @throws std::length_error if it would be longer than max_size(), std::bad_alloc
+        /// @throws if it would be longer than max_size(), or the allocation fails
         [[nodiscard]] path to_path() const
         {
             string text = detail::build_from_pieces<char, std::char_traits<char>>(
@@ -796,7 +795,10 @@ namespace jio
         return path_view(*this) / rhs;
     }
 
-    inline path &path::operator/=(path_view rhs) { return *this = (*this / rhs).to_path(); }
+    inline path &path::operator/=(path_view rhs)
+    {
+        return *this = (*this / rhs).to_path();
+    }
 
     template <typename Text> path path::from_text_(Text &&text, path_flags flags, error_code_ptr ec)
     {

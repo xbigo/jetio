@@ -197,7 +197,7 @@ namespace jio::detail
 
     /// Opens `file`; `close_ec` is what the returned device reports its close through, and it is
     /// cleared if the open succeeds.
-    /// @throws io_error if the open failed and `open_ec` is null
+    /// @throws if the open failed and `open_ec` is null
     /// @return the device, or null if the open failed and `open_ec` is not null
     template <file_access Access>
     std::unique_ptr<file_stream<Access>> open_stream(const path &file, open_mode mode,
@@ -232,9 +232,7 @@ namespace jio::detail
             break;
         }
 
-        const nt_string_view native = to_native(file, open_ec);
-        if (has_error(open_ec))
-            return nullptr;
+        const nt_string_view native = to_native(file);
         const int fd = retry_on_eintr([&] { return ::open(native.c_str(), flags, 0666); });
         if (fd == -1)
         {

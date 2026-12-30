@@ -94,7 +94,7 @@ namespace jio
         {
         };
 
-        /// @throws std::length_error if the sum does not fit in std::size_t
+        /// @throws if the sum does not fit in std::size_t
         template <typename... Sizes> std::size_t checked_sum(Sizes... sizes)
         {
             std::size_t total = 0;
@@ -166,7 +166,7 @@ namespace jio
         /// A copy of the C string `text`, up to its terminator (a char buffer is one: it is taken
         /// to be terminated).
         /// @pre text != nullptr (critical), and a CharT() follows the characters
-        /// @throws std::length_error if the string is longer than max_size(), std::bad_alloc
+        /// @throws if the string is longer than max_size(), or the allocation fails
         explicit basic_string(const CharT *text, std::pmr::memory_resource &mr = default_resource())
             : basic_string(copy_of_(string_view_type(text, length_(text)), mr))
         {
@@ -175,7 +175,7 @@ namespace jio
         basic_string(std::nullptr_t, std::pmr::memory_resource & = default_resource()) = delete;
 
         /// A copy of the characters of `text`, tiny if they are few, else in a block from `mr`.
-        /// @throws std::length_error if text.size() > max_size(), std::bad_alloc
+        /// @throws if text.size() > max_size(), or the allocation fails
         template <typename U>
             requires(string_view_source<U> && std::same_as<char_type_t<U>, CharT> &&
                      std::constructible_from<string_view_type, const U &> &&
@@ -384,7 +384,7 @@ namespace jio
         /// The one place that decides the layout from the size: n characters that `fill` writes
         /// to the pointer it is given, returning the end of what it wrote.
         /// @pre fill writes exactly n characters and does not throw
-        /// @throws std::length_error if n > max_size(), std::bad_alloc
+        /// @throws if n > max_size(), or the allocation fails
         template <typename Fill>
         static basic_string build_(std::pmr::memory_resource &mr, size_type n, Fill &&fill)
         {
@@ -451,7 +451,7 @@ namespace jio
         /// The one place that copies pieces into a string, for concat_in, join and concator.
         /// `enumerate(visit)` calls visit(std::basic_string_view<CharT>) for each piece in order;
         /// it is called twice, once to add up the sizes and once to copy.
-        /// @throws std::length_error if the total is too long, std::bad_alloc
+        /// @throws if the total is too long, or the allocation fails
         template <typename CharT, typename Traits, typename Enumerate>
         basic_string<CharT, Traits> build_from_pieces(std::pmr::memory_resource &mr,
                                                       const Enumerate &enumerate)
@@ -516,7 +516,7 @@ namespace jio
         std::size_t size() const noexcept { return m_size; }
 
         /// The string of the pieces, with the storage of a shared one from `mr`.
-        /// @throws std::length_error if it would be longer than max_size(), std::bad_alloc
+        /// @throws if it would be longer than max_size(), or the allocation fails
         basic_string<value_type> to_string(std::pmr::memory_resource &mr = default_resource()) const
         {
             return detail::build_from_pieces<value_type, std::char_traits<value_type>>(
@@ -579,7 +579,7 @@ namespace jio
     }
 
     /// The string of all the pieces in order, made with one allocation if it is not tiny.
-    /// @throws std::length_error if it would be longer than max_size(), std::bad_alloc
+    /// @throws if it would be longer than max_size(), or the allocation fails
     template <string_view_source First, string_view_source... Rest>
         requires(std::same_as<char_type_t<First>, char_type_t<Rest>> && ...)
     [[nodiscard]] string_of<First> concat_in(std::pmr::memory_resource &mr, const First &first,
@@ -607,7 +607,7 @@ namespace jio
 
     /// The pieces of a range with `separator` between them, made with one allocation if the
     /// result is not tiny. The range is traversed twice.
-    /// @throws std::length_error if it would be longer than max_size(), std::bad_alloc
+    /// @throws if it would be longer than max_size(), or the allocation fails
     template <std::ranges::forward_range Range, string_view_source Separator>
         requires(
             string_view_source<std::ranges::range_value_t<Range>> &&

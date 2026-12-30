@@ -25,6 +25,10 @@ C++ module support is a goal, not yet implemented. When added, module interface 
 - Contracts in doc comments (`@pre`, `@post`) are written as C++ expressions where that is possible, and in words only for what code cannot say.
 - Classes that other headers only need to name have a forward declaration header (`*_fwd.hpp`), which alone gives the default template arguments.
 
+## Documentation of exceptions
+
+A doc comment says whether a function throws and when (`@throws if ...`), not the type of the exception: the type is only a subset of what can be thrown (an allocation fails, a custom device throws), so it would promise too little, and the code of the caller that cares catches by what it knows.
+
 ## Classes that own a resource
 
 - The invariant of a movable class that owns a resource (a file, a mapping, a socket) is that it holds the resource. The constructor establishes it or throws; a type that can fail to be made also has a static `make` that gives `std::expected` (see [io protocol](io-protocol.md)). No constructor leaves an object that holds nothing.

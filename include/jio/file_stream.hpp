@@ -55,7 +55,8 @@ namespace jio
     {
     public:
         /// Opens the file, which must exist, with open_mode::existing.
-        /// @throws io_error if it cannot be opened
+        /// @pre file.is_normalized() (critical)
+        /// @throws if it cannot be opened
         explicit file_reader(const path &file, error_code_ptr close_ec = nullptr);
         /// The same, giving the error instead of throwing it.
         [[nodiscard]] static std::expected<file_reader, error_code> make(
@@ -81,7 +82,8 @@ namespace jio
     class file_writer
     {
     public:
-        /// @throws io_error if the file cannot be opened
+        /// @pre file.is_normalized() (critical)
+        /// @throws if the file cannot be opened
         file_writer(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
         /// The same, giving the error instead of throwing it.
         [[nodiscard]] static std::expected<file_writer, error_code> make(
@@ -109,7 +111,8 @@ namespace jio
     class file_device
     {
     public:
-        /// @throws io_error if the file cannot be opened
+        /// @pre file.is_normalized() (critical)
+        /// @throws if the file cannot be opened
         file_device(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
         /// The same, giving the error instead of throwing it.
         [[nodiscard]] static std::expected<file_device, error_code> make(

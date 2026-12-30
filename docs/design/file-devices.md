@@ -24,6 +24,7 @@ Each class is a handle (pimpl) on an implementation that the library keeps priva
 - `read` returns at most 1 GiB per call, which is allowed because a read may be short. A transfer that would pass the largest offset is cut; a write at that offset is an error (`file_too_large`).
 - Interrupted calls (`EINTR`) are retried, except `close`.
 - The destructor closes the file as well as it can. If the constructor (or `make`) was given a `close_ec`, a failure of the close is reported through it (and it is cleared on success, like any operation); it must outlive the device. Without one the failure is dropped. A failed open leaves it as it was: there is no device to close.
+- The `io_error` that a failed open throws says which file (`cannot open <path>`): the constructor has the path at hand, and the device keeps none. `make` gives the error code only, since its caller has the path.
 - Creation is the constructor, which throws, or the static function `make` with the same arguments, which gives `std::expected<device, error_code>` (see [io protocol](io-protocol.md)): `open_mode` is `existing`, `create`, `create_new` (`O_EXCL`) or `empty` (`O_TRUNC`). Files are opened with `O_CLOEXEC` and mode 0666 before the umask. Whether a file is exclusive or shared between processes is a matter of the implementation, not of the protocol.
 - File offsets are 64 bit on every system: `_FILE_OFFSET_BITS=64` is defined by both targets, and the code fails to compile if `off_t` is narrower.
 

@@ -201,6 +201,17 @@ TEST_CASE("open modes", "[file_stream]")
         REQUIRE(!missing);
         CHECK(missing.error() == std::errc::no_such_file_or_directory);
         CHECK_THROWS_AS(file_device(file.get(), open_mode::existing), io_error);
+        // the exception says which file
+        try
+        {
+            file_reader reader(file.get());
+            FAIL("no exception");
+        }
+        catch (const io_error &e)
+        {
+            CHECK(std::string_view(e.what()).contains(std::string_view(file.get().str())));
+            CHECK(e.code() == std::errc::no_such_file_or_directory);
+        }
         CHECK_THROWS_AS(file_reader(file.get()), io_error);
         const auto missing_reader = file_reader::make(file.get());
         REQUIRE(!missing_reader);

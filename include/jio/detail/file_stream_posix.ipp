@@ -238,7 +238,11 @@ namespace jio::detail
         const int fd = retry_on_eintr([&] { return ::open(native.c_str(), flags, 0666); });
         if (fd == -1)
         {
-            set_error_or_throw(open_ec, errno_code());
+            // the path is in the message of the exception only: the caller of `make` has it
+            set_error_or_throw<io_error>(open_ec, errno_code(),
+                                         open_ec ? std::string()
+                                                 : "cannot open " +
+                                                       std::string(std::string_view(file.str())));
             return nullptr;
         }
         clear_error(close_ec);

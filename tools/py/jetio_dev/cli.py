@@ -64,7 +64,7 @@ def ensure_image() -> str:
     return image
 
 
-def in_docker(cmd: tuple[str | Path, ...]) -> tuple[str | Path, ...]:
+def in_docker(cmd: tuple[str | Path, ...], cwd: Path = ROOT) -> tuple[str | Path, ...]:
     """The command run in the container: the same user and the same path to the checkout."""
     if shutil.which("docker") is None:
         raise SystemExit("docker not found; install it, or build without it (--no-docker)")
@@ -80,7 +80,7 @@ def in_docker(cmd: tuple[str | Path, ...]) -> tuple[str | Path, ...]:
         "-e", f"CCACHE_BASEDIR={ROOT}",
         "-e", f"CCACHE_MAXSIZE={CCACHE_MAXSIZE}",
         "-v", f"{ROOT}:{ROOT}",
-        "-w", str(ROOT),
+        "-w", str(cwd),
         ensure_image(),
         *cmd,
     )
@@ -90,11 +90,11 @@ def build_dir(preset: str) -> Path:
     return ROOT / "build" / (DOCKER_BUILD_ENV if use_docker else "") / preset
 
 
-def run(*cmd: str | Path) -> int:
+def run(*cmd: str | Path, cwd: Path = ROOT) -> int:
     if use_docker:
-        cmd = in_docker(cmd)
+        cmd = in_docker(cmd, cwd)
     print("+", " ".join(str(c) for c in cmd), flush=True)
-    return subprocess.run(cmd, cwd=ROOT, check=False).returncode
+    return subprocess.run(cmd, cwd=cwd, check=False).returncode
 
 
 def cmd_list(_: argparse.Namespace) -> int:
@@ -127,10 +127,46 @@ def cmd_bench(args: argparse.Namespace) -> int:
     """Measure: each case runs for 100 ms. The extra arguments, after `--`, go to the
     executable and come later, so a --benchmark_min_time of them wins. (The ctest preset
     <preset>-bench is the short smoke run, see `test`.)"""
-    exe = build_dir(args.preset) / "tests" / "bench" / "jetio_benchmarks"
+    return run(bench_exe(args.preset), "--benchmark_min_time=0.1s", *args.extra)
+
+
+def bench_exe(preset: str) -> Path:
+    exe = build_dir(preset) / "tests" / "bench" / "jetio_benchmarks"
     if not exe.exists():
-        raise SystemExit(f"{exe} does not exist: build a release preset first (build -p {args.preset})")
-    return run(exe, "--benchmark_min_time=0.1s", *args.extra)
+        raise SystemExit(f"{exe} does not exist: build a release preset first (build -p {preset})")
+    return exe
+
+
+# The checkout of the revision that the benchmarks are compared with, in the build directory.
+BENCH_BASE = ROOT / "build" / "bench-base"
+
+
+def cmd_bench_compare(args: argparse.Namespace) -> int:
+    """Compare the benchmarks of the working tree (built before, as for `bench`) with those of a
+    revision, which is built in its own checkout under build/bench-base. Each runs 10 times, so
+    that compare.py of Google Benchmark can give the medians, the differences and the p-value of
+    the Mann-Whitney U test per benchmark. The extra arguments, after `--`, go to the benchmarks:
+    `-- --benchmark_filter=path_`. It needs python3 with numpy and scipy."""
+    current = bench_exe(args.preset)
+    compare = build_dir(args.preset) / "_deps" / "benchmark-src" / "tools" / "compare.py"
+    if not BENCH_BASE.exists():
+        steps = [("git", "worktree", "add", "--detach", BENCH_BASE, args.ref)]
+    else:
+        steps = [("git", "-C", BENCH_BASE, "checkout", "--detach", args.ref)]
+    steps += [
+        ("cmake", "--preset", args.preset),
+        ("cmake", "--build", "--preset", args.preset, "--target", "jetio_benchmarks"),
+    ]
+    for step in steps:
+        status = run(*step, cwd=ROOT if step[0] == "git" else BENCH_BASE)
+        if status:
+            return status
+    base = BENCH_BASE / "build" / (DOCKER_BUILD_ENV if use_docker else "") / args.preset
+    base_exe = base / "tests" / "bench" / "jetio_benchmarks"
+    return run(
+        "python3" if use_docker else sys.executable, compare, "benchmarks", base_exe, current,
+        "--benchmark_repetitions=10", "--benchmark_min_time=0.1s", *args.extra,
+    )
 
 
 def cmd_format(args: argparse.Namespace) -> int:
@@ -186,6 +222,11 @@ def build_parser() -> argparse.ArgumentParser:
     add("test", cmd_test, "ctest --preset")
     add("check", cmd_check, "configure + build + unit tests with the time limit")
     add("bench", cmd_bench, "measure with the micro-benchmarks, 100 ms each (release presets)")
+    compare = add(
+        "bench-compare", cmd_bench_compare,
+        "compare the benchmarks of the working tree with those of a revision, with p-values",
+    )
+    compare.add_argument("-r", "--ref", default="HEAD", help="the revision (default: HEAD)")
     add("clean", cmd_clean, "remove the build directory of a preset")
     image = add("image", cmd_image, "make the Docker image if needed and print its name", preset=False)
     image.add_argument("--name", action="store_true", help="only print the name")

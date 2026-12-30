@@ -302,6 +302,21 @@ TEST_CASE("replace_filename and replace_extension", "[path]")
     CHECK(ext("a.", ".x") == "a.x");
     CHECK(ext(".bashrc", ".bak") == ".bashrc.bak"); // it has no extension
     CHECK(ext("a/b.c", ".d.e") == "a/b.d.e");
+    CHECK(ext("a/..x", ".y") == "a/..x.y"); // it has no extension: a name that is no `.` or `..`
+    CHECK(ext("..", "") == "..");
+    CHECK(ext("a", "..") == "a..");
+}
+
+TEST_CASE("is_extension says what replace_extension takes", "[path]")
+{
+    CHECK(path_view::is_extension(""_path));
+    CHECK(path_view::is_extension("."_path));
+    CHECK(path_view::is_extension(".txt"_path));
+    CHECK(path_view::is_extension(".tar.gz"_path));
+    CHECK(path_view::is_extension(".a..b"_path));
+    CHECK(path_view::is_extension(".."_path));
+    CHECK(!path_view::is_extension("txt"_path)); // it has to start with the dot
+    CHECK(!path_view::is_extension(".a/b"_path)); // and to stay one name
 }
 
 TEST_CASE("the root has no parent: a `..` above it is dropped", "[path]")
@@ -452,6 +467,11 @@ TEST_CASE("stem and extension split the filename at its last dot", "[path]")
     CHECK(split(".bashrc") == pair{".bashrc", ""});
     CHECK(split("a/.bashrc.bak") == pair{".bashrc", ".bak"});
     CHECK(split("..") == pair{"..", ""});
+    CHECK(split("a/..x") == pair{"..x", ""}); // what is before the dot is only dots
+    CHECK(split("...x") == pair{"...x", ""});
+    CHECK(split("...") == pair{"...", ""});
+    CHECK(split("..x.y") == pair{"..x", ".y"});
+    CHECK(split("a..") == pair{"a.", "."});
     CHECK(split("a/..") == pair{"..", ""});
     CHECK(split("") == pair{"", ""});
     CHECK(split("/") == pair{"", ""});

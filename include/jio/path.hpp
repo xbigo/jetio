@@ -113,17 +113,26 @@ namespace jio
                 .base();
         }
 
-        /// The start of the extension of a name, with its dot: the last `.` of the name unless it
-        /// starts the name (`.bashrc` has none), or the name is `..`; the end of the name if
-        /// there is none. The extension of `a.` is `.`.
+        /// The start of the extension of a name, with its dot: the last `.` of the name, if there
+        /// is a character that is not a dot before it (so `.bashrc`, `..`, `..x` and `...` have
+        /// none, and the stem is never empty or made of dots); the end of the name if there is
+        /// none. The extension of `a.` is `.`.
         constexpr text_iterator extension_begin(std::string_view name) noexcept
         {
             const text_iterator after = std::ranges::find(std::reverse_iterator(name.end()),
                                                           std::reverse_iterator(name.begin()), '.')
                                             .base();
-            if (after == name.begin() || after - 1 == name.begin() || name == "..")
+            const text_iterator other =
+                std::ranges::find_if(name, [](char c) { return c != '.'; });
+            if (after == name.begin() || other > after - 1)
                 return name.end();
             return after - 1;
+        }
+
+        /// What can be put as an extension: nothing, or a `.` and then no `/`.
+        constexpr bool is_extension_text(std::string_view text) noexcept
+        {
+            return text.empty() || (text.front() == '.' && !std::ranges::contains(text, '/'));
         }
 
         /// Whether a name between the separators is empty: `a//b`, a `/` at the end (the root
@@ -285,16 +294,16 @@ namespace jio
         }
 
         /// The filename without its extension: `a.tar` of `a.tar.gz`; the whole name if there is
-        /// no extension (`.bashrc`, `..`).
+        /// no extension (`.bashrc`, `..`). It is never made of dots only, unless it is the name.
         [[nodiscard]] constexpr path_view stem() const noexcept
         {
             const nd_string_view name = filename().m_text;
             return view_(detail::part_of(name.begin(), detail::extension_begin(name)));
         }
 
-        /// The last `.` of the filename and what follows it, unless the name starts with it
-        /// (`.bashrc`) or is `..`; empty if there is none. The extension of `a.` is `.`, so it
-        /// differs from none.
+        /// The last `.` of the filename and what follows it, if there is a character that is not
+        /// a dot before it (`.bashrc`, `..` and `..x` have none); empty if there is none. The
+        /// extension of `a.` is `.`, so it differs from none.
         [[nodiscard]] constexpr path_view extension() const noexcept
         {
             const nd_string_view name = filename().m_text;
@@ -317,6 +326,13 @@ namespace jio
         /// The elements that come after those of `prefix`.
         /// @pre starts_with(prefix) (critical)
         [[nodiscard]] constexpr path_view strip_prefix(path_view prefix) const noexcept;
+
+        /// @return whether `ext` can be put as an extension by replace_extension: it is empty, or
+        ///         starts with a `.` and has no `/` (the time is that of its length)
+        [[nodiscard]] static constexpr bool is_extension(path_view ext) noexcept
+        {
+            return detail::is_extension_text(std::string_view(ext.m_text));
+        }
 
         // --- makes a path ------------------------------------------------------------------
 
@@ -354,8 +370,8 @@ namespace jio
         [[nodiscard]] inline path replace_filename(path_view name) const;
 
         /// This path with its extension replaced by `extension`, which is empty (to take the
-        /// extension away) or starts with the `.` and has no `/`.
-        /// @pre the path has a filename, and `extension` is as said (critical)
+        /// extension away), or starts with a `.` and has no `/` (is_extension).
+        /// @pre the path has a filename (critical), and is_extension(extension)
         [[nodiscard]] inline path replace_extension(path_view extension) const;
 
         /// The join of this path, of the outside, below `base`, which cannot leave `base`: the
@@ -850,8 +866,7 @@ namespace jio
     {
         const nd_string_view ext = extension.str();
         JIO_Expects_critical(!filename().empty());
-        JIO_Expects_critical(ext.empty() ||
-                             (ext.front() == '.' && !std::ranges::contains(ext, '/')));
+        JIO_Expects(is_extension(extension));
         const path_view old = this->extension();
         string text = concat(detail::part_of(m_text.begin(), old.m_text.begin()), ext);
         const bool normalized = detail::is_normalized_text(text);

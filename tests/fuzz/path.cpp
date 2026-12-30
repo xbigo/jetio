@@ -1,6 +1,7 @@
 // Properties of the paths that come out of any text: they hold for every one that is made.
 #include <jio/jio.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -75,6 +76,15 @@ namespace
             require(p.replace_prefix(p.parent(), p.parent()) == p);
             require(p.replace_filename(p.filename()) == p);
             require(p.replace_extension(p.extension()) == p);
+            // a stem is a name that is not `.` or `..` (or is the name): what is put in its place
+            // keeps the path normalized
+            const auto ext = p.extension();
+            if (!ext.empty())
+                require(!std::ranges::all_of(std::string_view(p.stem().str()),
+                                             [](char c) { return c == '.'; }));
+            require(p.replace_extension(path()).is_normalized());
+            require(p.replace_extension(".x"_path).is_normalized());
+            require(p.replace_extension("."_path).is_normalized());
             require(p.replace_prefix(p, p) == p);
         }
 

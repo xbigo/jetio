@@ -2,7 +2,8 @@
 
 // Adaptors: devices that wrap another device, which they refer to and do not own, and change
 // what it looks like. Each provides the capabilities of the wrapped device that survive the
-// change.
+// change. The device outlives the adaptor and stays where it is: it is not moved from or
+// assigned to while the adaptor lives.
 //
 //   multiplex_device  an own offset over a shared random access device
 //   shift_device      hides the first `shift` bytes of a forward access device

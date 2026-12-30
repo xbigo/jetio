@@ -195,11 +195,14 @@ namespace jio::detail
         offset64_t m_off{0};
     };
 
-    /// Opens `file`; `ec` is also what the returned device reports its close through.
-    /// @return the device, or null if the open failed and `ec` is not null
+    /// Opens `file`; `close_ec` is what the returned device reports its close through, and it is
+    /// cleared if the open succeeds.
+    /// @throws io_error if the open failed and `open_ec` is null
+    /// @return the device, or null if the open failed and `open_ec` is not null
     template <file_access Access>
     std::unique_ptr<file_stream<Access>> open_stream(const path &file, open_mode mode,
-                                                     error_code_ptr ec)
+                                                     error_code_ptr close_ec,
+                                                     error_code_ptr open_ec)
     {
         int flags = O_CLOEXEC;
         switch (Access)
@@ -229,19 +232,19 @@ namespace jio::detail
             break;
         }
 
-        const nt_string_view native = to_native(file, ec);
-        if (has_error(ec))
+        const nt_string_view native = to_native(file, open_ec);
+        if (has_error(open_ec))
             return nullptr;
         const int fd = retry_on_eintr([&] { return ::open(native.c_str(), flags, 0666); });
         if (fd == -1)
         {
-            set_error_or_throw(ec, errno_code());
+            set_error_or_throw(open_ec, errno_code());
             return nullptr;
         }
-        clear_error(ec);
+        clear_error(close_ec);
         try
         {
-            return std::make_unique<file_stream<Access>>(fd, ec);
+            return std::make_unique<file_stream<Access>>(fd, close_ec);
         }
         catch (...)
         {

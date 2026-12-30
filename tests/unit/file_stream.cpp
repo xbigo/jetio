@@ -194,24 +194,26 @@ TEST_CASE("truncate sets the size and keeps the offset", "[file_stream]")
 TEST_CASE("open modes", "[file_stream]")
 {
     temp_file file;
-    error_code ec;
 
     SECTION("existing needs the file")
     {
-        file_device missing(file.get(), open_mode::existing, &ec);
-        CHECK(ec == std::errc::no_such_file_or_directory);
+        const auto missing = file_device::make(file.get(), open_mode::existing);
+        REQUIRE(!missing);
+        CHECK(missing.error() == std::errc::no_such_file_or_directory);
         CHECK_THROWS_AS(file_device(file.get(), open_mode::existing), io_error);
         CHECK_THROWS_AS(file_reader(file.get()), io_error);
-        file_reader missing_reader(file.get(), &ec);
-        CHECK(ec == std::errc::no_such_file_or_directory);
+        const auto missing_reader = file_reader::make(file.get());
+        REQUIRE(!missing_reader);
+        CHECK(missing_reader.error() == std::errc::no_such_file_or_directory);
     }
 
     SECTION("create_new needs no file")
     {
-        file_writer first(file.get(), open_mode::create_new, &ec);
-        CHECK(!ec);
-        file_writer second(file.get(), open_mode::create_new, &ec);
-        CHECK(ec == std::errc::file_exists);
+        const auto first = file_writer::make(file.get(), open_mode::create_new);
+        CHECK(first);
+        const auto second = file_writer::make(file.get(), open_mode::create_new);
+        REQUIRE(!second);
+        CHECK(second.error() == std::errc::file_exists);
     }
 
     SECTION("create keeps the data, empty drops it")
@@ -233,8 +235,10 @@ TEST_CASE("open modes", "[file_stream]")
 
     SECTION("a directory is not a place to write")
     {
-        file_writer dir(path(string(fs::temp_directory_path().string())), open_mode::existing, &ec);
-        CHECK(ec == std::errc::is_a_directory);
+        const auto dir = file_writer::make(path(string(fs::temp_directory_path().string())),
+                                           open_mode::existing);
+        REQUIRE(!dir);
+        CHECK(dir.error() == std::errc::is_a_directory);
     }
 }
 
@@ -253,8 +257,7 @@ TEST_CASE("a moved device is the same device", "[file_stream]")
     CHECK(offset(third) == 3);
 }
 
-TEST_CASE("the constructor's error code is cleared on success and by the destructor",
-          "[file_stream]")
+TEST_CASE("the error code of a device is cleared on success and by the destructor", "[file_stream]")
 {
     temp_file file;
     error_code ec = std::make_error_code(std::errc::io_error);
@@ -265,9 +268,21 @@ TEST_CASE("the constructor's error code is cleared on success and by the destruc
     }
     CHECK(!ec); // the close succeeded
 
-    // a failed open leaves nothing to close
-    file_device missing(file.get() / "no/such"_path, open_mode::existing, &ec);
-    CHECK(ec);
+    // make keeps it for the close in the same way
+    ec = std::make_error_code(std::errc::io_error);
+    {
+        const auto made = file_device::make(file.get(), open_mode::create, &ec);
+        REQUIRE(made);
+        CHECK(!ec);
+        ec = std::make_error_code(std::errc::io_error);
+    }
+    CHECK(!ec);
+
+    // a failed open leaves nothing to close: it is the error of the open, not of the close
+    ec = std::make_error_code(std::errc::io_error);
+    const auto missing = file_device::make(file.get() / "no/such"_path, open_mode::existing, &ec);
+    CHECK(!missing);
+    CHECK(ec == std::errc::io_error);
 }
 
 #ifdef __linux__
@@ -283,20 +298,21 @@ TEST_CASE("a write that fails reports it and writes nothing", "[file_stream]")
 }
 #endif
 
-TEST_CASE("attempt_make gives the device, or the error of the open", "[file_stream]")
+TEST_CASE("make gives the device, or the error of the open", "[file_stream]")
 {
     temp_file file;
-    const auto missing = attempt_make<file_reader>(file.get());
+    const auto missing = file_reader::make(file.get());
     REQUIRE(!missing);
     CHECK(missing.error() == std::errc::no_such_file_or_directory);
 
-    auto made = attempt_make<file_device>(file.get(), open_mode::create);
+    auto made = file_device::make(file.get(), open_mode::create);
     REQUIRE(made);
     CHECK(jio::write(*made, bytes(3)).empty());
     CHECK(made->size() == 3);
 
     // it goes on with the operations of the device
-    const auto file_size = attempt_make<file_reader>(file.get()).and_then(
-        [](file_reader &&reader) { return attempt(&file_reader::size, reader); });
+    const auto file_size =
+        file_reader::make(file.get())
+            .and_then([](file_reader &&reader) { return attempt(&file_reader::size, reader); });
     CHECK(file_size.value() == 3);
 }

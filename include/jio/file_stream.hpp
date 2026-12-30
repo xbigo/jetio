@@ -11,18 +11,21 @@
 // needed to use it; with JIO_HEADER_ONLY, which the target jetio::jetio_header_only defines,
 // the implementation is included instead of compiled.
 //
-// Constructor and destructor follow the error convention of error.hpp. If a constructor fails
-// and `ec` is not null, the object holds no file: it can only be destroyed or assigned to. The
-// `ec` of the constructor is kept: the destructor closes the file as well as it can and reports
-// a failure through it, so `ec` must outlive the device. A failure of the close cannot be
-// reported when `ec` is null; it is dropped. Interrupted system calls are retried, except the
-// close.
+// A device is always open: the constructor throws io_error if the file cannot be opened, and
+// `make` gives the error instead, as a std::expected (the two ways to make a device of this
+// library that can fail). Only a device that was moved from holds nothing.
+//
+// The `close_ec` of both is kept: the destructor closes the file as well as it can and reports
+// a failure through it (it is cleared on success), so it must outlive the device. A failure of
+// the close cannot be reported when `close_ec` is null; it is dropped. Interrupted system calls
+// are retried, except the close.
 
 #include <jio/error.hpp>
 #include <jio/iocore.hpp>
 #include <jio/path.hpp>
 #include <jio/types.hpp>
 
+#include <expected>
 #include <memory>
 
 namespace jio
@@ -47,13 +50,16 @@ namespace jio
         template <file_access> class file_stream;
     } // namespace detail
 
-    /// Reads a file. Valid operations need an open device: one whose constructor did not fail
-    /// and that was not moved from.
+    /// Reads a file. Operations need a device that was not moved from.
     class file_reader
     {
     public:
         /// Opens the file, which must exist, with open_mode::existing.
-        explicit file_reader(const path &file, error_code_ptr ec = nullptr);
+        /// @throws io_error if it cannot be opened
+        explicit file_reader(const path &file, error_code_ptr close_ec = nullptr);
+        /// The same, giving the error instead of throwing it.
+        [[nodiscard]] static std::expected<file_reader, error_code> make(
+            const path &file, error_code_ptr close_ec = nullptr);
         file_reader(file_reader &&other) noexcept;
         file_reader &operator=(file_reader &&other) noexcept;
         ~file_reader();
@@ -66,15 +72,20 @@ namespace jio
 
     private:
         using impl_type = detail::file_stream<detail::file_access::read>;
+        explicit file_reader(std::unique_ptr<impl_type> impl) noexcept;
         impl_type &impl_() const noexcept;
         std::unique_ptr<impl_type> m_impl;
     };
 
-    /// Writes a file. Valid operations need an open device, see file_reader.
+    /// Writes a file. Operations need a device that was not moved from.
     class file_writer
     {
     public:
-        file_writer(const path &file, open_mode mode, error_code_ptr ec = nullptr);
+        /// @throws io_error if the file cannot be opened
+        file_writer(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        /// The same, giving the error instead of throwing it.
+        [[nodiscard]] static std::expected<file_writer, error_code> make(
+            const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
         file_writer(file_writer &&other) noexcept;
         file_writer &operator=(file_writer &&other) noexcept;
         ~file_writer();
@@ -89,15 +100,20 @@ namespace jio
 
     private:
         using impl_type = detail::file_stream<detail::file_access::write>;
+        explicit file_writer(std::unique_ptr<impl_type> impl) noexcept;
         impl_type &impl_() const noexcept;
         std::unique_ptr<impl_type> m_impl;
     };
 
-    /// Reads and writes a file. Valid operations need an open device, see file_reader.
+    /// Reads and writes a file. Operations need a device that was not moved from.
     class file_device
     {
     public:
-        file_device(const path &file, open_mode mode, error_code_ptr ec = nullptr);
+        /// @throws io_error if the file cannot be opened
+        file_device(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        /// The same, giving the error instead of throwing it.
+        [[nodiscard]] static std::expected<file_device, error_code> make(
+            const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
         file_device(file_device &&other) noexcept;
         file_device &operator=(file_device &&other) noexcept;
         ~file_device();
@@ -114,6 +130,7 @@ namespace jio
 
     private:
         using impl_type = detail::file_stream<detail::file_access::read_write>;
+        explicit file_device(std::unique_ptr<impl_type> impl) noexcept;
         impl_type &impl_() const noexcept;
         std::unique_ptr<impl_type> m_impl;
     };

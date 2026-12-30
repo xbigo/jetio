@@ -11,8 +11,9 @@
 //                  own for the other parts (utf8::invalid_utf8_code, ...), all derived from
 //                  jio::exception
 //
-// attempt and attempt_make turn the first form into a std::expected, to be composed with
-// and_then, transform and or_else.
+// attempt turns the first form into a std::expected, to be composed with and_then, transform
+// and or_else. A type whose constructor can fail has no `ec` for it: the constructor throws, and
+// the static function `make` gives a std::expected.
 
 #include <jio/std/contract.hpp>
 
@@ -142,25 +143,6 @@ namespace jio
             if (ec)
                 return std::unexpected(ec);
             return value;
-        }
-    }
-
-    /// Makes a `T` by its constructor that takes a trailing `error_code_ptr`, or gives the error.
-    /// The constructor is given no error code, since a device keeps it to report a failure of
-    /// its destructor and a local one would not outlive the result: the failure of the
-    /// constructor is thrown and caught here, and one of the destructor is dropped. A program
-    /// that wants it keeps `&ec`, which outlives the device, and does not use this function.
-    template <typename T, typename... Args>
-        requires std::constructible_from<T, Args..., error_code_ptr>
-    [[nodiscard]] std::expected<T, error_code> attempt_make(Args &&...args)
-    {
-        try
-        {
-            return T(std::forward<Args>(args)..., error_code_ptr{});
-        }
-        catch (const exception &e)
-        {
-            return std::unexpected(e.code());
         }
     }
 } // namespace jio

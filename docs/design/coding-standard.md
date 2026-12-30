@@ -24,3 +24,11 @@ C++ module support is a goal, not yet implemented. When added, module interface 
 - Private member functions end with an underscore (`scan_()`).
 - Contracts in doc comments (`@pre`, `@post`) are written as C++ expressions where that is possible, and in words only for what code cannot say.
 - Classes that other headers only need to name have a forward declaration header (`*_fwd.hpp`), which alone gives the default template arguments.
+
+## Classes that own a resource
+
+- The invariant of a movable class that owns a resource (a file, a mapping, a socket) is that it holds the resource. The constructor establishes it or throws; a type that can fail to be made also has a static `make` that gives `std::expected` (see [io protocol](io-protocol.md)). No constructor leaves an object that holds nothing.
+- The source of a move is partially formed (Stepanov and McJones): it can be destroyed and assigned to, which is all that the standard algorithms ask of a moved from element, and nothing else. There is no query for this state (`valid()`, `is_open()`), and no operation checks for it. A query is for a type whose empty state is reached by its own operations (`reset`, `release`, `close`, a default constructor), as `unique_ptr`, `std::thread` and `std::future` have; a state that only a move leads to is known to the caller from the text of the program, so the query would tell nothing, and every user would have to test before every call. A program that needs a device that may be empty wraps it (`std::optional`, `std::unique_ptr`): the type stays total and the empty state is paid for only by the one who needs it.
+- That the state is not checked needs the representation of the moved from object to stop a program that uses it: a null pointer, not the value of a handle (a file descriptor number can be given to another file by then). A class whose handle is a plain value sets it to an invalid one in the move.
+- A class that refers to such an object (an adaptor) relies on the same convention: the object it refers to stays where it is, and is not moved from or assigned to, while the class lives. This is the rule that it must outlive the class, written in full.
+- Whatever else a program needs from a resource, such as the cancellation of an operation, is made outside the class and composed with it, not by more states inside it.

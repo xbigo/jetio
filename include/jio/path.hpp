@@ -853,7 +853,6 @@ namespace jio
     inline path path_view::replace_prefix(path_view prefix, path_view with) const
     {
         const path_view rest = strip_prefix(prefix);
-        JIO_Expects_critical(!rest.is_absolute());
         return (with / rest).to_path();
     }
 

@@ -1,7 +1,8 @@
 #pragma once
 
 // Devices over files, as streams: every read and write is a system call at the offset the
-// device keeps itself (pread, pwrite), so there is no shared file position and no cached size.
+// device keeps itself (pread and pwrite, or ReadFile and WriteFile with an offset), so there is
+// no shared file position and no cached size.
 //   file_reader   [ sequence, random_access, forward_access ] [ reader, is_eofer, sizer ]
 //   file_writer   [ sequence, random_access, forward_access ] [ writer, syncer, truncater, sizer ]
 //   file_device   both of them
@@ -17,8 +18,8 @@
 //
 // The `close_ec` of both is kept: the destructor closes the file as well as it can and reports
 // a failure through it (it is cleared on success), so it must outlive the device. A failure of
-// the close cannot be reported when `close_ec` is null; it is dropped. Interrupted system calls
-// are retried, except the close.
+// the close cannot be reported when `close_ec` is null; it is dropped. On POSIX, interrupted
+// system calls are retried, except the close.
 
 #include <jio/error.hpp>
 #include <jio/iocore.hpp>
@@ -50,7 +51,7 @@ namespace jio
         template <file_access> class file_stream;
     } // namespace detail
 
-    /// Reads a file. Operations need a device that was not moved from.
+    /// Reads a file. Operations need a device that was not moved from (checked, critical).
     class file_reader
     {
     public:
@@ -78,13 +79,13 @@ namespace jio
         std::unique_ptr<impl_type> m_impl;
     };
 
-    /// Writes a file. Operations need a device that was not moved from.
+    /// Writes a file. Operations need a device that was not moved from (checked, critical).
     class file_writer
     {
     public:
         /// @pre file.is_normalized() (critical)
         /// @throws if the file cannot be opened
-        file_writer(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        explicit file_writer(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
         /// The same, giving the error instead of throwing it.
         [[nodiscard]] static std::expected<file_writer, error_code> make(
             const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
@@ -107,13 +108,14 @@ namespace jio
         std::unique_ptr<impl_type> m_impl;
     };
 
-    /// Reads and writes a file. Operations need a device that was not moved from.
+    /// Reads and writes a file. Operations need a device that was not moved from (checked,
+    /// critical).
     class file_device
     {
     public:
         /// @pre file.is_normalized() (critical)
         /// @throws if the file cannot be opened
-        file_device(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        explicit file_device(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
         /// The same, giving the error instead of throwing it.
         [[nodiscard]] static std::expected<file_device, error_code> make(
             const path &file, open_mode mode, error_code_ptr close_ec = nullptr);

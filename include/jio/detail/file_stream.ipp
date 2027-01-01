@@ -99,6 +99,7 @@ namespace jio
 
     JIO_INLINE file_writer::impl_type &file_writer::impl_() const noexcept
     {
+        JIO_Expects_critical(m_impl);
         return *m_impl;
     }
     JIO_INLINE const_buffer file_writer::write(const_buffer buf, error_code_ptr ec)
@@ -154,6 +155,7 @@ namespace jio
 
     JIO_INLINE file_device::impl_type &file_device::impl_() const noexcept
     {
+        JIO_Expects_critical(m_impl);
         return *m_impl;
     }
     JIO_INLINE mutable_buffer file_device::read(mutable_buffer buf, error_code_ptr ec)

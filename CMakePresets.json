@@ -26,6 +26,23 @@
             }
         },
         {
+            "name": "windows-x64",
+            "hidden": true,
+            "inherits": "base",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            }
+        },
+        {
+            "name": "msvc",
+            "hidden": true,
+            "cacheVariables": {
+                "CMAKE_CXX_COMPILER": "cl"
+            }
+        },
+        {
             "name": "gcc",
             "hidden": true,
             "cacheVariables": {
@@ -78,6 +95,24 @@
                 "linux-x64",
                 "gcc",
                 "debug"
+            ]
+        },
+        {
+            "name": "windows-x64-msvc-debug",
+            "displayName": "Windows x64, MSVC, Debug",
+            "inherits": [
+                "windows-x64",
+                "msvc",
+                "debug"
+            ]
+        },
+        {
+            "name": "windows-x64-msvc-release",
+            "displayName": "Windows x64, MSVC, Release (with debug symbols)",
+            "inherits": [
+                "windows-x64",
+                "msvc",
+                "release"
             ]
         },
         {
@@ -187,6 +222,14 @@
     ],
     "buildPresets": [
         {
+            "name": "windows-x64-msvc-debug",
+            "configurePreset": "windows-x64-msvc-debug"
+        },
+        {
+            "name": "windows-x64-msvc-release",
+            "configurePreset": "windows-x64-msvc-release"
+        },
+        {
             "name": "linux-x64-gcc-debug",
             "configurePreset": "linux-x64-gcc-debug"
         },
@@ -243,6 +286,16 @@
                     "label": "bench|fuzz"
                 }
             }
+        },
+        {
+            "name": "windows-x64-msvc-debug",
+            "configurePreset": "windows-x64-msvc-debug",
+            "inherits": "test-base"
+        },
+        {
+            "name": "windows-x64-msvc-release",
+            "configurePreset": "windows-x64-msvc-release",
+            "inherits": "test-base"
         },
         {
             "name": "linux-x64-gcc-debug",

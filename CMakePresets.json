@@ -278,6 +278,9 @@
         {
             "name": "test-base",
             "hidden": true,
+            "execution": {
+                "timeout": 60
+            },
             "output": {
                 "outputOnFailure": true
             },

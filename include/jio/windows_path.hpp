@@ -135,14 +135,14 @@ namespace jio
     /// @pre p.is_normalized() (critical)
     /// @throws if ec is null and the path cannot be converted
     template <detail::windows_unit Unit>
-    [[nodiscard]] basic_string<Unit> to_windows(const path &p, error_code_ptr ec = nullptr)
+    [[nodiscard]] std::basic_string<Unit> to_windows(const path &p, error_code_ptr ec = nullptr)
     {
         JIO_Expects_critical(p.is_normalized());
         clear_error(ec);
         const auto refuse = [&](const char *why)
         {
             set_error_or_throw<invalid_path>(ec, std::errc::invalid_argument, why);
-            return basic_string<Unit>();
+            return std::basic_string<Unit>();
         };
 
         std::string text; // UTF-8, with the separators of Windows
@@ -195,7 +195,7 @@ namespace jio
             return refuse("the path has a character that UTF-16 cannot hold");
         if (has_error(ec))
             return {};
-        return basic_string<Unit>(std::basic_string_view<Unit>(wide));
+        return wide;
     }
 
     /// The path of a text of Windows: `\` and `/` are separators, `C:\x` is `/C:/x`,

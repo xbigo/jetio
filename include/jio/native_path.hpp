@@ -10,8 +10,8 @@
 #include <jio/path.hpp>
 #include <jio/std/contract.hpp>
 #include <jio/std/string.hpp>
-#include <jio/std/string_view.hpp>
 
+#include <string>
 #include <string_view>
 
 #if defined(_WIN32)
@@ -23,10 +23,11 @@ namespace jio
 #if defined(_WIN32)
     static_assert(sizeof(wchar_t) == 2);
 
-    /// Windows: the text for the system, in UTF-16, see to_windows.
+    /// Windows: the text for the system, in UTF-16, see to_windows. It is a std::wstring, for
+    /// what is outside of jio.
     /// @pre p.is_normalized() (critical)
     /// @throws if ec is null and the path cannot be converted
-    [[nodiscard]] inline wstring to_native(const path &p, error_code_ptr ec = nullptr)
+    [[nodiscard]] inline std::wstring to_native(const path &p, error_code_ptr ec = nullptr)
     {
         return to_windows<wchar_t>(p, ec);
     }
@@ -40,16 +41,15 @@ namespace jio
         return from_windows(text, flags, ec);
     }
 #else
-    /// POSIX: the path itself, which is the string of the system, with no copy; no decoding. It
-    /// cannot fail, and ec, which has the place of the other platforms, is cleared.
-    /// @return the text of the path, terminated
+    /// POSIX: the text of the path, which is the string of the system; no decoding. It cannot
+    /// fail, and ec, which has the place of the other platforms, is cleared.
+    /// @return a copy, which is for what is outside of jio: std::string, terminated
     /// @pre p.is_normalized() (critical)
-    [[nodiscard]] inline nt_string_view to_native(const path &p,
-                                                  error_code_ptr ec = nullptr) noexcept
+    [[nodiscard]] inline std::string to_native(const path &p, error_code_ptr ec = nullptr)
     {
         JIO_Expects_critical(p.is_normalized());
         clear_error(ec);
-        return nt_string_view(p.str());
+        return std::string(std::string_view(p.str()));
     }
 
     /// POSIX: the path of the bytes of the system, which have to be UTF-8 as the constructor of a

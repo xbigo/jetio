@@ -232,7 +232,7 @@ namespace jio::detail
             break;
         }
 
-        const nt_string_view native = to_native(file);
+        const std::string native = to_native(file);
         const int fd = retry_on_eintr([&] { return ::open(native.c_str(), flags, 0666); });
         if (fd == -1)
         {

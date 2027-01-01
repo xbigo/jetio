@@ -86,8 +86,7 @@ jobs:
         if: always()
         run: tools/jetio-dev ccache
 
-  # The toolchain is the one of the runner. File streams are not implemented for Windows yet, so
-  # the library is empty there and the tests of them are left out.
+  # The toolchain is the one of the runner.
   windows:
     name: ${{ matrix.preset }}
     runs-on: windows-2025

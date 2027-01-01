@@ -25,7 +25,7 @@ namespace
             static const unsigned run = std::random_device{}();
             m_native = fs::temp_directory_path() /
                        ("jetio-test-" + std::to_string(run) + "-" + std::to_string(counter++));
-            m_path = path(string(m_native.string()));
+            m_path = from_native(m_native.native());
         }
         temp_file(const temp_file &) = delete;
         temp_file &operator=(const temp_file &) = delete;
@@ -246,10 +246,14 @@ TEST_CASE("open modes", "[file_stream]")
 
     SECTION("a directory is not a place to write")
     {
-        const auto dir = file_writer::make(path(string(fs::temp_directory_path().string())),
-                                           open_mode::existing);
+        const auto dir =
+            file_writer::make(from_native(fs::temp_directory_path().native()), open_mode::existing);
         REQUIRE(!dir);
+#ifdef _WIN32
+        CHECK(dir.error() == std::errc::permission_denied);
+#else
         CHECK(dir.error() == std::errc::is_a_directory);
+#endif
     }
 }
 

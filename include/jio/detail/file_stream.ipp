@@ -6,7 +6,7 @@
 #include <jio/file_stream.hpp>
 
 #if defined(_WIN32)
-#error "file streams are not implemented for Windows yet"
+#include <jio/detail/file_stream_windows.ipp>
 #else
 #include <jio/detail/file_stream_posix.ipp>
 #endif

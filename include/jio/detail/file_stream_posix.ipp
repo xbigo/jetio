@@ -46,8 +46,12 @@ namespace jio::detail
         static constexpr bool readable = Access != file_access::write;
         static constexpr bool writable = Access != file_access::read;
 
-        /// Takes the open file `fd`. The destructor reports through `ec`, which may be null.
-        file_stream(int fd, error_code_ptr ec) noexcept : m_fd(fd), m_ec(ec) {}
+        /// Takes the open file `fd`, and the offset it starts at. The destructor reports through
+        /// `ec`, which may be null.
+        file_stream(int fd, error_code_ptr ec, offset64_t off = 0) noexcept
+            : m_fd(fd), m_ec(ec), m_off(off)
+        {
+        }
         file_stream(const file_stream &) = delete;
         file_stream &operator=(const file_stream &) = delete;
 
@@ -63,6 +67,8 @@ namespace jio::detail
                 clear_error(m_ec);
             }
         }
+
+        int native_handle() const noexcept { return m_fd; }
 
         mutable_buffer read(mutable_buffer buf, error_code_ptr ec)
             requires readable
@@ -192,7 +198,7 @@ namespace jio::detail
 
         int m_fd{-1};
         error_code_ptr m_ec{nullptr};
-        offset64_t m_off{0};
+        offset64_t m_off;
     };
 
     /// Opens `file`; `close_ec` is what the returned device reports its close through, and it is
@@ -253,5 +259,28 @@ namespace jio::detail
             ::close(fd);
             throw;
         }
+    }
+
+    /// Takes `fd` of the caller. The position it has is where the device starts, and a handle
+    /// that has none (a pipe) is refused. `close_ec` is cleared on success; on any failure the
+    /// handle is still the caller's.
+    /// @throws if the handle is refused and `adopt_ec` is null
+    /// @return the device, or null if the handle is refused and `adopt_ec` is not null
+    template <file_access Access>
+    std::unique_ptr<file_stream<Access>> adopt_stream(int fd, error_code_ptr close_ec,
+                                                      error_code_ptr adopt_ec)
+    {
+        JIO_Expects_critical(fd >= 0);
+        const off_t position = ::lseek(fd, 0, SEEK_CUR);
+        if (position == -1)
+        {
+            set_error_or_throw<io_error>(adopt_ec, errno_code(),
+                                         adopt_ec ? std::string() : "cannot take the handle");
+            return nullptr;
+        }
+        auto device =
+            std::make_unique<file_stream<Access>>(fd, close_ec, static_cast<offset64_t>(position));
+        clear_error(close_ec);
+        return device;
     }
 } // namespace jio::detail

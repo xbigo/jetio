@@ -38,8 +38,12 @@ namespace jio::detail
         static constexpr bool readable = Access != file_access::write;
         static constexpr bool writable = Access != file_access::read;
 
-        /// Takes the open file `handle`. The destructor reports through `ec`, which may be null.
-        file_stream(HANDLE handle, error_code_ptr ec) noexcept : m_handle(handle), m_ec(ec) {}
+        /// Takes the open file `handle`, and the offset it starts at. The destructor reports
+        /// through `ec`, which may be null.
+        file_stream(HANDLE handle, error_code_ptr ec, offset64_t off = 0) noexcept
+            : m_handle(handle), m_ec(ec), m_off(off)
+        {
+        }
         file_stream(const file_stream &) = delete;
         file_stream &operator=(const file_stream &) = delete;
 
@@ -55,6 +59,8 @@ namespace jio::detail
                 clear_error(m_ec);
             }
         }
+
+        void *native_handle() const noexcept { return m_handle; }
 
         mutable_buffer read(mutable_buffer buf, error_code_ptr ec)
             requires readable
@@ -200,7 +206,7 @@ namespace jio::detail
 
         HANDLE m_handle{INVALID_HANDLE_VALUE};
         error_code_ptr m_ec{nullptr};
-        offset64_t m_off{0};
+        offset64_t m_off;
     };
 
     /// Opens `file`; `close_ec` is what the returned device reports its close through, and it is
@@ -262,5 +268,32 @@ namespace jio::detail
             ::CloseHandle(handle);
             throw;
         }
+    }
+
+    /// Takes `handle` of the caller. The position it has is where the device starts, and a handle
+    /// that is not of a disk file (a pipe, a console) is refused. `close_ec` is cleared on
+    /// success; on any failure the handle is still the caller's.
+    /// @throws if the handle is refused and `adopt_ec` is null
+    /// @return the device, or null if the handle is refused and `adopt_ec` is not null
+    template <file_access Access>
+    std::unique_ptr<file_stream<Access>> adopt_stream(HANDLE handle, error_code_ptr close_ec,
+                                                      error_code_ptr adopt_ec)
+    {
+        JIO_Expects_critical(handle != INVALID_HANDLE_VALUE && handle != nullptr);
+        const auto fail = [&](error_code code)
+        {
+            set_error_or_throw<io_error>(adopt_ec, code,
+                                         adopt_ec ? std::string() : "cannot take the handle");
+            return nullptr;
+        };
+        if (::GetFileType(handle) != FILE_TYPE_DISK)
+            return fail(std::make_error_code(std::errc::invalid_seek));
+        LARGE_INTEGER position;
+        if (!::SetFilePointerEx(handle, LARGE_INTEGER{}, &position, FILE_CURRENT))
+            return fail(windows_code());
+        auto device = std::make_unique<file_stream<Access>>(
+            handle, close_ec, static_cast<offset64_t>(position.QuadPart));
+        clear_error(close_ec);
+        return device;
     }
 } // namespace jio::detail

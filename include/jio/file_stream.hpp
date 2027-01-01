@@ -16,6 +16,20 @@
 // `make` gives the error instead, as a std::expected (the two ways to make a device of this
 // library that can fail). Only a device that was moved from holds nothing.
 //
+// `native_handle()` gives the handle of the system (a file descriptor on POSIX, a HANDLE on
+// Windows) for what the library does not do. It is the device's: it is valid while the device is,
+// and is closed by it. The device does not use the position of the file, so what the caller does
+// with it does not change what the device reads and writes.
+//
+// A device can also take a handle that the caller opened: `file_reader(adopt, handle)` and
+// `make(adopt, handle)`. The device owns it then, and closes it (to keep one, the caller gives a
+// duplicate). The handle has to be of a file that has a position, which is not a pipe, a socket
+// or a terminal: it is refused (errc::invalid_seek), and stays the caller's; so it does if the
+// construction fails. The offset of the device starts at the position that the handle has.
+// What the caller has to see to, and is not checked: the handle is open for what the class does
+// (a reader is not given a handle that is write only); on Windows it is not overlapped
+// (FILE_FLAG_OVERLAPPED); on POSIX it is not O_APPEND, for which pwrite ignores the offset.
+//
 // The `close_ec` of both is kept: the destructor closes the file as well as it can and reports
 // a failure through it (it is cleared on success), so it must outlive the device. A failure of
 // the close cannot be reported when `close_ec` is null; it is dropped. On POSIX, interrupted
@@ -40,6 +54,21 @@ namespace jio
         empty,      ///< an existing file is emptied, a missing one is created
     };
 
+    /// The handle of the system: a file descriptor, or a HANDLE (void *, so that no header of the
+    /// system is needed).
+#if defined(_WIN32)
+    using native_handle_type = void *;
+#else
+    using native_handle_type = int;
+#endif
+
+    /// Tells that the device takes the handle, and closes it.
+    struct adopt_t
+    {
+        explicit adopt_t() = default;
+    };
+    inline constexpr adopt_t adopt{};
+
     namespace detail
     {
         enum class file_access
@@ -62,6 +91,13 @@ namespace jio
         /// The same, giving the error instead of throwing it.
         [[nodiscard]] static std::expected<file_reader, error_code> make(
             const path &file, error_code_ptr close_ec = nullptr);
+        /// Takes the open file `handle`, see the head of this file.
+        /// @pre handle is valid (critical)
+        /// @throws if the handle is not of a file that has a position
+        explicit file_reader(adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        /// The same, giving the error instead of throwing it.
+        [[nodiscard]] static std::expected<file_reader, error_code> make(
+            adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
         file_reader(file_reader &&other) noexcept;
         file_reader &operator=(file_reader &&other) noexcept;
         ~file_reader();
@@ -71,6 +107,8 @@ namespace jio
         offset64_t seek(offset64_t off, error_code_ptr ec = nullptr);
         size64_t size(error_code_ptr ec = nullptr) const;
         bool is_eof(error_code_ptr ec = nullptr) const;
+        /// The handle of the system, which the device owns: see the head of this file.
+        [[nodiscard]] native_handle_type native_handle() const noexcept;
 
     private:
         using impl_type = detail::file_stream<detail::file_access::read>;
@@ -89,6 +127,13 @@ namespace jio
         /// The same, giving the error instead of throwing it.
         [[nodiscard]] static std::expected<file_writer, error_code> make(
             const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        /// Takes the open file `handle`, see the head of this file.
+        /// @pre handle is valid (critical)
+        /// @throws if the handle is not of a file that has a position
+        explicit file_writer(adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        /// The same, giving the error instead of throwing it.
+        [[nodiscard]] static std::expected<file_writer, error_code> make(
+            adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
         file_writer(file_writer &&other) noexcept;
         file_writer &operator=(file_writer &&other) noexcept;
         ~file_writer();
@@ -100,6 +145,8 @@ namespace jio
         void sync(error_code_ptr ec = nullptr);
         /// @return the size afterwards; on an error the unchanged size
         size64_t truncate(size64_t new_size, error_code_ptr ec = nullptr);
+        /// The handle of the system, which the device owns: see the head of this file.
+        [[nodiscard]] native_handle_type native_handle() const noexcept;
 
     private:
         using impl_type = detail::file_stream<detail::file_access::write>;
@@ -119,6 +166,13 @@ namespace jio
         /// The same, giving the error instead of throwing it.
         [[nodiscard]] static std::expected<file_device, error_code> make(
             const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        /// Takes the open file `handle`, see the head of this file.
+        /// @pre handle is valid (critical)
+        /// @throws if the handle is not of a file that has a position
+        explicit file_device(adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        /// The same, giving the error instead of throwing it.
+        [[nodiscard]] static std::expected<file_device, error_code> make(
+            adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
         file_device(file_device &&other) noexcept;
         file_device &operator=(file_device &&other) noexcept;
         ~file_device();
@@ -132,6 +186,8 @@ namespace jio
         void sync(error_code_ptr ec = nullptr);
         /// @return the size afterwards; on an error the unchanged size
         size64_t truncate(size64_t new_size, error_code_ptr ec = nullptr);
+        /// The handle of the system, which the device owns: see the head of this file.
+        [[nodiscard]] native_handle_type native_handle() const noexcept;
 
     private:
         using impl_type = detail::file_stream<detail::file_access::read_write>;

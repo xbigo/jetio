@@ -37,7 +37,6 @@
 #include <jio/string_algo/utf8.hpp>
 
 #include <algorithm>
-#include <bit>
 #include <compare>
 #include <cstddef>
 #include <cstdlib>
@@ -48,7 +47,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 namespace jio
 {

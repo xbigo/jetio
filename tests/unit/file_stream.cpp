@@ -2,11 +2,22 @@
 
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include <filesystem>
 #include <random>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 using namespace jio;
 
@@ -255,6 +266,154 @@ TEST_CASE("open modes", "[file_stream]")
         CHECK(dir.error() == std::errc::is_a_directory);
 #endif
     }
+}
+
+namespace
+{
+    /// The size of the file that the handle of the system is the handle of, by the system
+    size64_t size_by_system(native_handle_type handle)
+    {
+#ifdef _WIN32
+        LARGE_INTEGER size;
+        REQUIRE(::GetFileSizeEx(handle, &size));
+        return static_cast<size64_t>(size.QuadPart);
+#else
+        struct stat info;
+        REQUIRE(::fstat(handle, &info) == 0);
+        return static_cast<size64_t>(info.st_size);
+#endif
+    }
+} // namespace
+
+TEST_CASE("the native handle is the handle of the file of the device", "[file_stream]")
+{
+    temp_file file;
+    file_device device(file.get(), open_mode::empty);
+    jio::write(device, bytes(10));
+    CHECK(size_by_system(device.native_handle()) == 10);
+
+    file_reader reader(file.get());
+    CHECK(reader.native_handle() != device.native_handle());
+    CHECK(size_by_system(reader.native_handle()) == 10);
+    file_writer writer(file.get(), open_mode::existing);
+    CHECK(size_by_system(writer.native_handle()) == 10);
+
+    // the handle moves with the device
+    const auto handle = device.native_handle();
+    file_device moved = std::move(device);
+    CHECK(moved.native_handle() == handle);
+}
+
+namespace
+{
+    /// A handle of the same file, which the caller of the test owns
+    native_handle_type duplicate(native_handle_type handle)
+    {
+#ifdef _WIN32
+        HANDLE copy = nullptr;
+        REQUIRE(::DuplicateHandle(::GetCurrentProcess(), handle, ::GetCurrentProcess(), &copy, 0,
+                                  FALSE, DUPLICATE_SAME_ACCESS));
+        return copy;
+#else
+        const int copy = ::dup(handle);
+        REQUIRE(copy >= 0);
+        return copy;
+#endif
+    }
+
+    void set_position(native_handle_type handle, std::int64_t position)
+    {
+#ifdef _WIN32
+        LARGE_INTEGER to;
+        to.QuadPart = position;
+        REQUIRE(::SetFilePointerEx(handle, to, nullptr, FILE_BEGIN));
+#else
+        REQUIRE(::lseek(handle, static_cast<off_t>(position), SEEK_SET) == position);
+#endif
+    }
+
+    bool is_open(native_handle_type handle)
+    {
+#ifdef _WIN32
+        DWORD flags = 0;
+        return ::GetHandleInformation(handle, &flags) != 0;
+#else
+        return ::fcntl(handle, F_GETFD) != -1;
+#endif
+    }
+
+    void close_handle(native_handle_type handle)
+    {
+#ifdef _WIN32
+        ::CloseHandle(handle);
+#else
+        ::close(handle);
+#endif
+    }
+
+    /// The two ends of a pipe: handles that have no position
+    std::pair<native_handle_type, native_handle_type> make_pipe()
+    {
+#ifdef _WIN32
+        HANDLE in = nullptr, out = nullptr;
+        REQUIRE(::CreatePipe(&in, &out, nullptr, 0));
+        return {in, out};
+#else
+        int ends[2];
+        REQUIRE(::pipe(ends) == 0);
+        return {ends[0], ends[1]};
+#endif
+    }
+} // namespace
+
+TEST_CASE("a device takes the handle of the caller", "[file_stream]")
+{
+    temp_file file;
+    file_device origin(file.get(), open_mode::empty);
+    jio::write(origin, bytes(10));
+
+    native_handle_type handle = duplicate(origin.native_handle());
+    set_position(handle, 4); // the device starts where the handle is
+    {
+        file_reader reader(adopt, handle);
+        CHECK(reader.native_handle() == handle);
+        CHECK(offset(reader) == 4);
+        std::vector<std::byte> out(3);
+        CHECK(jio::read(reader, out).size() == 3);
+        CHECK(out[0] == std::byte{4});
+        CHECK(reader.size() == 10);
+    }
+    CHECK(!is_open(handle)); // the device closed it
+
+    // a duplicate shares the position of the file: it is set again
+    handle = duplicate(origin.native_handle());
+    set_position(handle, 0);
+    {
+        auto writer = file_writer::make(adopt, handle);
+        REQUIRE(writer);
+        CHECK(offset(*writer) == 0);
+        jio::write(*writer, bytes(2, 100));
+    }
+    handle = duplicate(origin.native_handle());
+    set_position(handle, 0);
+    auto device = file_device::make(adopt, handle);
+    REQUIRE(device);
+    std::vector<std::byte> out(2);
+    CHECK(jio::read(*device, out).size() == 2);
+    CHECK(out[0] == std::byte{100});
+}
+
+TEST_CASE("a handle that has no position is refused, and stays the caller's", "[file_stream]")
+{
+    const auto [in, out] = make_pipe();
+    const auto refused = file_reader::make(adopt, in);
+    REQUIRE(!refused);
+    CHECK(refused.error() == std::errc::invalid_seek);
+    CHECK(is_open(in));
+    CHECK_THROWS_AS(file_device(adopt, out), io_error);
+    CHECK(is_open(out));
+    close_handle(in);
+    close_handle(out);
 }
 
 TEST_CASE("a moved device is the same device", "[file_stream]")

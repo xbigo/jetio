@@ -18,6 +18,21 @@ Streams and maps are separate implementations, each independent of the other, co
 
 Each class is a handle (pimpl) on an implementation that the library keeps private. The implementation is one template over the access (read, write, read and write), so the three classes share it and a function exists only where the access allows it. The classes hold a `std::unique_ptr`, so a device is movable, not copyable. A device is always open, which is the invariant the constructor establishes: it throws `io_error` if the file cannot be opened, and nothing else leaves a device that holds no file but a move (a precondition of every operation, which is checked against the null pointer, as a critical contract, where the operations reach the implementation: the price is a comparison, and a moved from device is caught instead of dereferenced; the invariant itself is checked once, in the constructor that takes the implementation, which every other constructor and `make` end in, so it is established in one place). The state is that of the copies of a single pass input iterator that was advanced: only destruction and assignment are valid. A query for it (`is_open()`) was left out on purpose, so that no validity test comes before the operations of a device. A pimpl by derivation, an object that is its own implementation behind a factory, was considered and not taken: it makes the device a pointer, which the operations and the adaptors would have to look through, and a value type that holds a pointer composes with them as it is.
 
+## Native handle
+
+Each stream has `native_handle()`, a `noexcept` query for the handle of the system (`native_handle_type`: `int` on POSIX, `void *`, which is a `HANDLE`, on Windows, so the header needs no header of the system), for what the library does not do. The device owns it: it is valid while the device is, it is closed by the device, and the caller must not close it. A device that was moved from has none (a critical precondition, like every operation). The devices do not use the position of the file (`pread`, or an offset in the `OVERLAPPED`), so what the caller does with it, a seek for one, does not change what the device reads and writes. Releasing a handle out of a device is not done: it would make a device that holds nothing, which is the state of a moved from one, so it waits for a use.
+
+### Taking a handle
+
+`file_reader(adopt, handle)`, and the same for the writer and the device, with `make(adopt, handle)` giving the `std::expected` (the tag is `adopt`, beside `borrow` of the strings). The decisions:
+
+- The device owns the handle and closes it, as any it opened; there is no borrowing, which would be a flag that every destructor tests. To keep the handle the caller gives a duplicate (`dup`, `DuplicateHandle`); the `stdout` of a program is one to be duplicated.
+- The handle has to be of a file that has a position, since the device reads and writes at an offset of its own (`pread`) and the reader says `size` and `is_eof`: a pipe, a socket or a terminal would have an error at every call and a wrong size. It is refused when it is taken, with `errc::invalid_seek` (the constructor throws `io_error`, `make` gives the code). They are a different kind of device, one with no offset, which this is not.
+- The test for it is the query that gives the offset the device starts at: the position of the handle (`lseek(fd, 0, SEEK_CUR)`; on Windows `GetFileType` for a disk file, then `SetFilePointerEx`), so a file that was read up to a header is taken from there.
+- The handle is the caller's until the construction succeeds, also if it throws (the allocation); the library closes only what it opened. On success `close_ec` is cleared, as for a file that was opened.
+- What is a precondition and not checked: that the handle is open for what the class does (a write only handle to the reader is an error of each read, not undefined); on Windows that it is not overlapped (`FILE_FLAG_OVERLAPPED`: the offset is given in an `OVERLAPPED` of a synchronous call); on POSIX that it is not `O_APPEND` (`pwrite` appends and ignores the offset). An invalid handle is a critical contract violation.
+
+
 ## Streams
 
 The behavior is the same on both systems; this is the POSIX form, and the differences of Windows follow it.

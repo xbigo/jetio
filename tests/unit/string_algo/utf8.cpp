@@ -170,8 +170,8 @@ TEST_CASE("is_valid says what decode would accept, without the code points", "[u
     const std::string_view bad = "ab\xe2\x82";
     CHECK(!utf8::is_valid(bad));
     CHECK(utf8::is_valid_until(bad) == bad.begin() + 2); // where the character that fails starts
-    CHECK(utf8::is_valid_until(std::string_view("ok\xff")) ==
-          std::string_view("ok\xff").begin() + 2);
+    const std::string_view stopped = "ok\xff";
+    CHECK(utf8::is_valid_until(stopped) == stopped.begin() + 2);
     for (const auto bad_text :
          {"\x80", "\xc0\x80", "\xc0\xaf", "\xc1\xbf", "\xe0\x9f\xbf", "\xf0\x8f\xbf\xbf",
           "\xf8\x87\xbf\xbf\xbf", "\xfc\x83\xbf\xbf\xbf\xbf", "\xfe", "\xe2\x82\x41"})

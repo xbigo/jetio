@@ -141,7 +141,7 @@ TEST_CASE("the conversions of the platform", "[windows_path][native_path]")
     CHECK(to_native("/a/b"_path).c_str() == std::string_view("/a/b"));
 #else
     CHECK(from_native(L"C:\\a\\..\\b/c") == "/C:/b/c"_path);
-    CHECK(to_native("/C:/a/b"_path) == L"C:\\a\\b");
+    CHECK(std::wstring_view(to_native("/C:/a/b"_path)) == L"C:\\a\\b");
     error_code ec;
     CHECK(to_native("/a"_path, &ec).empty());
     CHECK(ec);

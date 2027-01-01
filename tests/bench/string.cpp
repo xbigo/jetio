@@ -25,6 +25,9 @@
 
 #include <cstddef>
 #include <cstdlib>
+#ifdef _WIN32
+#include <malloc.h>
+#endif
 #include <memory_resource>
 #include <new>
 #include <string>
@@ -54,21 +57,29 @@ void operator delete(void *p, std::size_t) noexcept
     std::free(p);
 }
 // libstdc++ makes the memory of std::pmr::new_delete_resource with the aligned form
+#ifdef _WIN32
+// the memory of _aligned_malloc is not freed by free
+#define JIO_BENCH_ALIGNED_ALLOC(align, size) _aligned_malloc(size, align)
+#define JIO_BENCH_ALIGNED_FREE(p) _aligned_free(p)
+#else
+#define JIO_BENCH_ALIGNED_ALLOC(align, size) std::aligned_alloc(align, size)
+#define JIO_BENCH_ALIGNED_FREE(p) std::free(p)
+#endif
 void *operator new(std::size_t size, std::align_val_t alignment)
 {
     ++allocations;
     const auto align = static_cast<std::size_t>(alignment);
-    if (void *p = std::aligned_alloc(align, (size + align - 1) / align * align))
+    if (void *p = JIO_BENCH_ALIGNED_ALLOC(align, (size + align - 1) / align * align))
         return p;
     throw std::bad_alloc();
 }
 void operator delete(void *p, std::align_val_t) noexcept
 {
-    std::free(p);
+    JIO_BENCH_ALIGNED_FREE(p);
 }
 void operator delete(void *p, std::size_t, std::align_val_t) noexcept
 {
-    std::free(p);
+    JIO_BENCH_ALIGNED_FREE(p);
 }
 
 namespace

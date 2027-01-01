@@ -24,7 +24,7 @@ target_compile_options(jetio_dev_options INTERFACE
     "$<$<AND:${_gnu_like},$<CONFIG:Release>>:-g>"
     "$<$<AND:${_msvc},$<CONFIG:Release>>:/Zi>")
 target_link_options(jetio_dev_options INTERFACE
-    "$<$<AND:${_msvc},$<CONFIG:Release>>:/DEBUG;/OPTIMIZE:REF;/OPTIMIZE:ICF>")
+    "$<$<AND:${_msvc},$<CONFIG:Release>>:/DEBUG;/OPT:REF;/OPT:ICF>")
 
 # Standard library assertions in Debug (libstdc++ and libc++; each ignores the other's macro).
 target_compile_definitions(jetio_dev_options INTERFACE

@@ -74,12 +74,12 @@ namespace jio
             }
             if constexpr (sizer<Device &>)
             {
-                const size64_t size = jio::size(device, ec);
+                const size64_t total = jio::size(device, ec);
                 if (has_error(ec))
                     return false;
-                if (size != unknown_size && size < static_cast<size64_t>(unknown_offset))
+                if (total != unknown_size && total < static_cast<size64_t>(unknown_offset))
                 {
-                    end = static_cast<offset64_t>(size);
+                    end = static_cast<offset64_t>(total);
                     return true;
                 }
             }

@@ -12,8 +12,10 @@
 // to the drive), `\x` (no drive), `\\?\` and `\\.\`. A name is refused when it would be
 // ambiguous: one that has a `\` or a `:` (a stream, or a drive), and one that is a device
 // (`NUL`, `COM1`, `CON.txt`: what Windows 11 does with the extension is not what older ones
-// do). Not done: the length (a path of more than 260 units needs the system to be set so), and
-// a name that ends with a dot or a space, which Windows drops.
+// do). Not done: the characters that a name cannot have (`< > " | ? *`, and 1 to 31: the open of
+// the system refuses them), the case of a drive letter (`c:` and `C:` are two paths here, and one
+// drive there: the caller folds it), the length (a path of more than 260 units needs the system to
+// be set so), and a name that ends with a dot or a space, which Windows drops.
 
 #include <jio/error.hpp>
 #include <jio/path.hpp>
@@ -22,6 +24,7 @@
 
 #include <algorithm>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -55,8 +58,9 @@ namespace jio
         }
 
         /// A name that Windows takes for a device: CON, PRN, AUX, NUL, COM1 to COM9 and LPT1 to
-        /// LPT9 (also with the superscripts 1, 2 and 3), CONIN$ and CONOUT$, in any case, with
-        /// anything after a dot (the base is up to the first dot) and with spaces after the base.
+        /// LPT9 (also with the superscripts 1, 2 and 3, matched as UTF-8 bytes), CONIN$ and
+        /// CONOUT$, in any case, with anything after a dot (the base is up to the first dot) and
+        /// with spaces after the base.
         constexpr bool is_windows_device_name(std::string_view name) noexcept
         {
             std::string_view base = name.substr(0, name.find('.'));
@@ -72,7 +76,7 @@ namespace jio
                 {
                     const std::string_view number = base.substr(3);
                     return (number.size() == 1 && number[0] >= '1' && number[0] <= '9') ||
-                           number == "\u00b9" || number == "\u00b2" || number == "\u00b3";
+                           number == "\xc2\xb9" || number == "\xc2\xb2" || number == "\xc2\xb3";
                 }
             }
             return equals_ignoring_case(base, "CONIN$") || equals_ignoring_case(base, "CONOUT$");

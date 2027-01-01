@@ -1,5 +1,6 @@
 // Properties of the paths that come out of any text: they hold for every one that is made.
 #include <jio/jio.hpp>
+#include <jio/windows_path.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -88,6 +89,15 @@ namespace
             require(p.replace_prefix(p, p) == p);
         }
 
+        // a path that has a text for Windows gets back from it
+        if (p.is_normalized())
+        {
+            error_code ec;
+            const auto wide = to_windows<char16_t>(p, &ec);
+            if (!ec)
+                require(from_windows(std::u16string_view(wide)) == p);
+        }
+
         // scopable is normalized and has no `..`; below a base it stays there
         const path base = path(string("/base"));
         if (p.scopable())
@@ -100,6 +110,27 @@ namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t length)
 {
+    // the same bytes as UTF-16 units: a path that is made is normalized, and is converted back
+    // to the same path
+    {
+        std::u16string units(length / 2, u'\0');
+        for (std::size_t i = 0; i < units.size(); ++i)
+            units[i] = static_cast<char16_t>(data[2 * i] | (data[2 * i + 1] << 8));
+        jio::error_code ec;
+        const jio::path p =
+            jio::from_windows(std::u16string_view(units), jio::path_flags::standard, &ec);
+        if (ec)
+        {
+            require(p.empty());
+        }
+        else
+        {
+            require(p.is_normalized());
+            const auto wide = jio::to_windows<char16_t>(p, &ec);
+            if (!ec)
+                require(jio::from_windows(std::u16string_view(wide)) == p);
+        }
+    }
     const std::string_view text(reinterpret_cast<const char *>(data), length);
     for (const jio::path_flags flags : {jio::path_flags::none, jio::path_flags::merge_separators,
                                         jio::path_flags::normalize, jio::path_flags::standard})

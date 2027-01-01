@@ -245,7 +245,7 @@ namespace jio::detail
         };
 
         error_code native_ec;
-        const std::wstring native = to_native(file, &native_ec);
+        const auto native = to_native(file, &native_ec);
         if (native_ec)
             return fail(native_ec);
         const HANDLE handle =

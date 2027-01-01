@@ -539,9 +539,11 @@ TEST_CASE("a moved from path is the empty path", "[path]")
     CHECK(a.is_normalized());
 }
 
+#ifndef _WIN32 // the conversions of Windows are tested in windows_path.cpp
 TEST_CASE("a normalized path becomes a native path", "[path]")
 {
     CHECK(to_native("/a/b"_path).c_str() == std::string_view("/a/b"));
     CHECK(to_native("a/b"_path).size() == 3);
     CHECK(to_native(make("../a/b")).c_str() == std::string_view("../a/b")); // normalized
 }
+#endif

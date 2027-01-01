@@ -274,9 +274,9 @@ namespace
     size64_t size_by_system(native_handle_type handle)
     {
 #ifdef _WIN32
-        LARGE_INTEGER size;
-        REQUIRE(::GetFileSizeEx(handle, &size));
-        return static_cast<size64_t>(size.QuadPart);
+        LARGE_INTEGER info;
+        REQUIRE(::GetFileSizeEx(handle, &info));
+        return static_cast<size64_t>(info.QuadPart);
 #else
         struct stat info;
         REQUIRE(::fstat(handle, &info) == 0);

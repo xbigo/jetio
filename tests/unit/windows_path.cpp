@@ -139,6 +139,9 @@ TEST_CASE("the conversions of the platform", "[windows_path][native_path]")
     CHECK(from_native("a\xff", path_flags::standard, &ec).empty());
     CHECK(ec == std::errc::illegal_byte_sequence);
     CHECK(to_native("/a/b"_path).c_str() == std::string_view("/a/b"));
+    ec = std::make_error_code(std::errc::io_error);
+    (void)to_native("/a/b"_path, &ec);
+    CHECK(!ec); // cleared
 #else
     CHECK(from_native(L"C:\\a\\..\\b/c") == "/C:/b/c"_path);
     CHECK(std::wstring_view(to_native("/C:/a/b"_path)) == L"C:\\a\\b");

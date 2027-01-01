@@ -11,9 +11,12 @@
 #include <jio/std/contract.hpp>
 #include <jio/std/string.hpp>
 #include <jio/std/string_view.hpp>
-#include <jio/windows_path.hpp>
 
 #include <string_view>
+
+#if defined(_WIN32)
+#include <jio/windows_path.hpp>
+#endif
 
 namespace jio
 {

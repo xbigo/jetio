@@ -29,6 +29,7 @@
 // scope_to, and `/` for the join of two paths.
 
 #include <jio/error.hpp>
+#include <jio/std/consteval.hpp>
 #include <jio/std/contract.hpp>
 #include <jio/std/string.hpp>
 #include <jio/std/string_view.hpp>
@@ -88,7 +89,10 @@ namespace jio
         // (the iterator of std::string_view is a class in some libraries).
         using text_iterator = const char *;
 
-        constexpr text_iterator begin_of(std::string_view text) noexcept { return text.data(); }
+        constexpr text_iterator begin_of(std::string_view text) noexcept
+        {
+            return text.data();
+        }
         constexpr text_iterator end_of(std::string_view text) noexcept
         {
             return text.data() + text.size();
@@ -130,8 +134,8 @@ namespace jio
                 std::ranges::find(std::reverse_iterator(end_of(name)),
                                   std::reverse_iterator(begin_of(name)), '.')
                     .base();
-            const text_iterator other = std::ranges::find_if(begin_of(name), end_of(name),
-                                                             [](char c) { return c != '.'; });
+            const text_iterator other =
+                std::ranges::find_if(begin_of(name), end_of(name), [](char c) { return c != '.'; });
             if (after == begin_of(name) || other > after - 1)
                 return end_of(name);
             return after - 1;
@@ -558,7 +562,8 @@ namespace jio
 
     inline namespace literals
     {
-        [[nodiscard]] consteval path operator""_path(const char *text, std::size_t length) noexcept;
+        [[nodiscard]] JIO_CONSTEVAL_LITERAL path operator""_path(const char *text,
+                                                                 std::size_t length) noexcept;
     }
 
     /// A path that owns its text. Whether it is normalized is kept. The functions that path_view
@@ -668,7 +673,8 @@ namespace jio
     private:
         friend class path_view;
         template <typename> friend class path_concator;
-        friend consteval path literals::operator""_path(const char *, std::size_t) noexcept;
+        friend JIO_CONSTEVAL_LITERAL path literals::operator""_path(const char *,
+                                                                    std::size_t) noexcept;
 
         // The text and what is known of it, in the way of the library.
         path(string &&text, bool normalized) noexcept
@@ -684,7 +690,7 @@ namespace jio
         {
             return path(std::move(text), normalized);
         }
-        static consteval path literal_(nt_string_view text, bool normalized) noexcept
+        static JIO_CONSTEVAL_LITERAL path literal_(nt_string_view text, bool normalized) noexcept
         {
             return path(borrow, text, normalized);
         }
@@ -920,7 +926,8 @@ namespace jio
     {
         /// `"a/b"_path`: a path of the literal, which has to be UTF-8 with no NUL and to have no
         /// empty node; the check is made at compile time, and the text is not copied.
-        [[nodiscard]] consteval path operator""_path(const char *text, std::size_t length) noexcept
+        [[nodiscard]] JIO_CONSTEVAL_LITERAL path operator""_path(const char *text,
+                                                                 std::size_t length) noexcept
         {
             const nd_string_view view(text, length, src_capacity(length + 1));
             if (!detail::is_valid_text(view) || detail::has_empty_node(view))

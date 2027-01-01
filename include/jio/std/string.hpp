@@ -24,6 +24,7 @@
 // No member changes a string: assignment and swap replace the whole value. Copies of a shared
 // string may be made and destroyed from several threads.
 
+#include <jio/std/consteval.hpp>
 #include <jio/std/contract.hpp>
 #include <jio/std/string_view.hpp>
 #include <jio/std/string_view_concepts.hpp>
@@ -635,7 +636,8 @@ namespace jio
     inline namespace literals
     {
         /// `"text"_str`: a borrowed string of the literal, which may contain `\0`.
-        [[nodiscard]] consteval string operator""_str(const char *text, std::size_t length) noexcept
+        [[nodiscard]] JIO_CONSTEVAL_LITERAL string operator""_str(const char *text,
+                                                                  std::size_t length) noexcept
         {
             return string(borrow, nt_string_view(text, length, src_capacity(length + 1)));
         }

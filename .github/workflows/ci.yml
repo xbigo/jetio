@@ -112,7 +112,7 @@ jobs:
         shell: pwsh
         run: |
           $exe = "build/${{ matrix.preset }}/tests/unit/jetio_unit_tests.exe"
-          $p = Start-Process $exe -ArgumentList '"is_valid says what decode would accept, without the code points"','-s' -RedirectStandardOutput out.txt -RedirectStandardError err.txt -PassThru -NoNewWindow
+          $p = Start-Process $exe -ArgumentList '"is_valid says what decode would accept\, without the code points"','-s' -RedirectStandardOutput out.txt -RedirectStandardError err.txt -PassThru -NoNewWindow
           if (-not $p.WaitForExit(20000)) { $p.Kill(); "KILLED (hang)" } else { "exit $($p.ExitCode)" }
           Get-Content out.txt | Select-Object -Last 60
           Get-Content err.txt | Select-Object -Last 20

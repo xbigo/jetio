@@ -167,8 +167,7 @@ namespace jio::detail
             {
                 FILE_END_OF_FILE_INFO info;
                 info.EndOfFile.QuadPart = static_cast<LONGLONG>(new_size);
-                if (!::SetFileInformationByHandle(m_handle, FileEndOfFileInfo, &info,
-                                                  sizeof(info)))
+                if (!::SetFileInformationByHandle(m_handle, FileEndOfFileInfo, &info, sizeof(info)))
                 {
                     set_error_or_throw(ec, windows_code());
                 }
@@ -248,9 +247,9 @@ namespace jio::detail
         const auto native = to_native(file, &native_ec);
         if (native_ec)
             return fail(native_ec);
-        const HANDLE handle =
-            ::CreateFileW(native.c_str(), access, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                          nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
+        const HANDLE handle = ::CreateFileW(native.c_str(), access,
+                                            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                            nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (handle == INVALID_HANDLE_VALUE)
             return fail(windows_code());
         clear_error(close_ec);

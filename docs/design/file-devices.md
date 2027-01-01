@@ -33,8 +33,8 @@ The behavior is the same on both systems; this is the POSIX form, and the differ
 ### Windows
 
 - Every read and write gives its offset in an `OVERLAPPED` (the handle is not overlapped, so the call waits), so the offset is kept by the device as on POSIX. `size` is `GetFileSizeEx`, `sync` is `FlushFileBuffers`, `truncate` is `SetFileInformationByHandle` with the end of file. `ERROR_HANDLE_EOF` is an empty read. Errors are `std::system_category()` codes, which compare equal to the `std::errc` values of POSIX (`no_such_file_or_directory`, `file_exists`, `permission_denied`).
-- `open_mode` is `OPEN_EXISTING`, `OPEN_ALWAYS`, `CREATE_NEW` or `CREATE_ALWAYS`. The file is shared for reading, writing and deleting, as on POSIX. A directory is refused with `permission_denied`, where POSIX says `is_a_directory`.
-- The path is converted by `to_native`; one that cannot be converted (see [path](path.md)) is an error of the open.
+- `open_mode` is `OPEN_EXISTING`, `OPEN_ALWAYS`, `CREATE_NEW` or `CREATE_ALWAYS`. The file is shared for reading, writing and deleting, as on POSIX. The handle is not inherited by a child process (the default of `CreateFileW`), as `O_CLOEXEC` does on POSIX. `empty` is `CREATE_ALWAYS`, which does not truncate a file that is hidden or a system file (the open fails with `permission_denied`); `O_TRUNC` has no such limit, and `OPEN_ALWAYS` then `SetEndOfFile` would not have it either, but it costs a second call and is not atomic, for a file that is rare. A directory is refused with `permission_denied`, where POSIX says `is_a_directory`.
+- The path is converted by `to_native`; one that cannot be converted (see [path](path.md)) is an error of the open. A path of more than 260 units fails in `CreateFileW` unless the system allows long paths (not done, see [path](path.md)).
 
 ## Paths
 

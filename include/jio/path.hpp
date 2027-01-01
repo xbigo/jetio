@@ -40,6 +40,7 @@
 #include <bit>
 #include <compare>
 #include <cstddef>
+#include <cstdlib>
 #include <functional>
 #include <iterator>
 #include <optional>
@@ -232,8 +233,12 @@ namespace jio
         }
 
         /// Only for a literal: a call that is not a constant expression is an error at compile
-        /// time.
-        void not_a_valid_path();
+        /// time. Where the literal is not consteval (see JIO_CONSTEVAL_LITERAL), it is a call that
+        /// terminates.
+        [[noreturn]] inline void not_a_valid_path()
+        {
+            std::abort();
+        }
     } // namespace detail
 
     /// The loosest type of a path: a part of the text of a path, see the head of this file.

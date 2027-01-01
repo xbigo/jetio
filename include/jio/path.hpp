@@ -84,9 +84,15 @@ namespace jio
     {
         class path_iterator;
 
-        // The iterators of a view are pointers, so those of the views of all kinds are the same.
+        // The iterators over a text are pointers, so those of the views of all kinds are the same
+        // (the iterator of std::string_view is a class in some libraries).
         using text_iterator = const char *;
-        static_assert(std::is_same_v<std::string_view::const_iterator, text_iterator>);
+
+        constexpr text_iterator begin_of(std::string_view text) noexcept { return text.data(); }
+        constexpr text_iterator end_of(std::string_view text) noexcept
+        {
+            return text.data() + text.size();
+        }
 
         constexpr bool is_absolute_text(std::string_view text) noexcept
         {
@@ -109,8 +115,8 @@ namespace jio
         /// The start of the last element: after the last `/`, or the start of the text.
         constexpr text_iterator last_name_begin(std::string_view text) noexcept
         {
-            return std::ranges::find(std::reverse_iterator(text.end()),
-                                     std::reverse_iterator(text.begin()), '/')
+            return std::ranges::find(std::reverse_iterator(end_of(text)),
+                                     std::reverse_iterator(begin_of(text)), '/')
                 .base();
         }
 
@@ -120,12 +126,14 @@ namespace jio
         /// none. The extension of `a.` is `.`.
         constexpr text_iterator extension_begin(std::string_view name) noexcept
         {
-            const text_iterator after = std::ranges::find(std::reverse_iterator(name.end()),
-                                                          std::reverse_iterator(name.begin()), '.')
-                                            .base();
-            const text_iterator other = std::ranges::find_if(name, [](char c) { return c != '.'; });
-            if (after == name.begin() || other > after - 1)
-                return name.end();
+            const text_iterator after =
+                std::ranges::find(std::reverse_iterator(end_of(name)),
+                                  std::reverse_iterator(begin_of(name)), '.')
+                    .base();
+            const text_iterator other = std::ranges::find_if(begin_of(name), end_of(name),
+                                                             [](char c) { return c != '.'; });
+            if (after == begin_of(name) || other > after - 1)
+                return end_of(name);
             return after - 1;
         }
 
@@ -139,17 +147,17 @@ namespace jio
         /// excepted), a `/` more after the root.
         constexpr bool has_empty_node(std::string_view text) noexcept
         {
-            text_iterator name = text.begin();
+            text_iterator name = begin_of(text);
             if (is_absolute_text(text))
                 ++name;
-            if (name == text.end())
+            if (name == end_of(text))
                 return false;
             for (;;)
             {
-                const text_iterator end = std::ranges::find(name, text.end(), '/');
+                const text_iterator end = std::ranges::find(name, end_of(text), '/');
                 if (name == end)
                     return true;
-                if (end == text.end())
+                if (end == end_of(text))
                     return false;
                 name = end + 1;
             }
@@ -162,10 +170,10 @@ namespace jio
         {
             const bool absolute = is_absolute_text(text);
             bool after_name = absolute;
-            text_iterator name = text.begin() + (absolute ? 1 : 0);
-            while (name != text.end())
+            text_iterator name = begin_of(text) + (absolute ? 1 : 0);
+            while (name != end_of(text))
             {
-                const text_iterator end = std::ranges::find(name, text.end(), '/');
+                const text_iterator end = std::ranges::find(name, end_of(text), '/');
                 const std::string_view piece(name, end);
                 if (piece == ".")
                     return false;
@@ -173,7 +181,7 @@ namespace jio
                     after_name = true;
                 else if (after_name)
                     return false;
-                if (end == text.end())
+                if (end == end_of(text))
                     break;
                 name = end + 1;
             }
@@ -192,12 +200,12 @@ namespace jio
             if (absolute)
                 result.push_back('/');
             const std::size_t root = result.size();
-            text_iterator name = text.begin() + (absolute ? 1 : 0);
-            while (name != text.end())
+            text_iterator name = begin_of(text) + (absolute ? 1 : 0);
+            while (name != end_of(text))
             {
-                const text_iterator end = std::ranges::find(name, text.end(), '/');
+                const text_iterator end = std::ranges::find(name, end_of(text), '/');
                 const std::string_view piece(name, end);
-                name = end == text.end() ? end : end + 1;
+                name = end == end_of(text) ? end : end + 1;
                 if (piece.empty() || (normalize && piece == "."))
                     continue;
                 if (normalize && piece == "..")

@@ -414,7 +414,16 @@ namespace jio
         {
             try
             {
-                detail::represent_data(m_rep).resize(new_size);
+                auto &&data = detail::represent_data(m_rep);
+                // With a value where possible: GCC 15 warns falsely (-Warray-bounds) about the
+                // inlined std::vector::resize(n)
+                if constexpr (requires {
+                                  data.resize(new_size,
+                                              std::ranges::range_value_t<decltype(data)>{});
+                              })
+                    data.resize(new_size, std::ranges::range_value_t<decltype(data)>{});
+                else
+                    data.resize(new_size);
             }
             catch (const std::bad_alloc &)
             {

@@ -20,14 +20,21 @@
 namespace jio
 {
 
-    JIO_INLINE sequence_reader::sequence_reader(adopt_t, native_handle_type handle,
-                                                error_code_ptr close_ec)
-        : m_impl(detail::adopt_sequence<detail::file_access::read>(handle, close_ec))
+    JIO_INLINE sequence_reader::sequence_reader(adopt_t, native_handle_type handle)
+        : m_impl(detail::adopt_sequence<detail::file_access::read>(handle))
     {
     }
     JIO_INLINE sequence_reader::sequence_reader(sequence_reader &&) noexcept = default;
     JIO_INLINE sequence_reader &sequence_reader::operator=(sequence_reader &&) noexcept = default;
     JIO_INLINE sequence_reader::~sequence_reader() = default;
+    JIO_INLINE void sequence_reader::close(error_code_ptr ec)
+    {
+        const auto impl = std::move(m_impl);
+        if (impl)
+            impl->close(ec);
+        else
+            clear_error(ec);
+    }
 
     JIO_INLINE native_handle_type sequence_reader::native_handle() const noexcept
     {
@@ -44,14 +51,21 @@ namespace jio
         return impl_().read(buf, ec);
     }
 
-    JIO_INLINE sequence_writer::sequence_writer(adopt_t, native_handle_type handle,
-                                                error_code_ptr close_ec)
-        : m_impl(detail::adopt_sequence<detail::file_access::write>(handle, close_ec))
+    JIO_INLINE sequence_writer::sequence_writer(adopt_t, native_handle_type handle)
+        : m_impl(detail::adopt_sequence<detail::file_access::write>(handle))
     {
     }
     JIO_INLINE sequence_writer::sequence_writer(sequence_writer &&) noexcept = default;
     JIO_INLINE sequence_writer &sequence_writer::operator=(sequence_writer &&) noexcept = default;
     JIO_INLINE sequence_writer::~sequence_writer() = default;
+    JIO_INLINE void sequence_writer::close(error_code_ptr ec)
+    {
+        const auto impl = std::move(m_impl);
+        if (impl)
+            impl->close(ec);
+        else
+            clear_error(ec);
+    }
 
     JIO_INLINE native_handle_type sequence_writer::native_handle() const noexcept
     {
@@ -68,14 +82,21 @@ namespace jio
         return impl_().write(buf, ec);
     }
 
-    JIO_INLINE sequence_device::sequence_device(adopt_t, native_handle_type handle,
-                                                error_code_ptr close_ec)
-        : m_impl(detail::adopt_sequence<detail::file_access::read_write>(handle, close_ec))
+    JIO_INLINE sequence_device::sequence_device(adopt_t, native_handle_type handle)
+        : m_impl(detail::adopt_sequence<detail::file_access::read_write>(handle))
     {
     }
     JIO_INLINE sequence_device::sequence_device(sequence_device &&) noexcept = default;
     JIO_INLINE sequence_device &sequence_device::operator=(sequence_device &&) noexcept = default;
     JIO_INLINE sequence_device::~sequence_device() = default;
+    JIO_INLINE void sequence_device::close(error_code_ptr ec)
+    {
+        const auto impl = std::move(m_impl);
+        if (impl)
+            impl->close(ec);
+        else
+            clear_error(ec);
+    }
 
     JIO_INLINE native_handle_type sequence_device::native_handle() const noexcept
     {

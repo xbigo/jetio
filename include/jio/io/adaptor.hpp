@@ -67,6 +67,8 @@ namespace jio
     class multiplex_device
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         /// @pre pos >= 0
         explicit multiplex_device(Device &device, offset64_t pos = 0) noexcept
             : m_device(device), m_pos(pos)
@@ -185,6 +187,8 @@ namespace jio
     class shift_device
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         /// @pre shift >= 0
         explicit shift_device(Device &device, offset64_t shift) noexcept
             : m_device(device), m_shift(shift)
@@ -361,6 +365,8 @@ namespace jio
     class sub_device
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         /// @pre is_valid_range(section) && section.end != unknown_offset
         explicit sub_device(Device &device, offset64_range section) noexcept
             : m_device(device), m_section(section)
@@ -551,6 +557,8 @@ namespace jio
     class counting_device
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         /// @pre start >= 0
         explicit counting_device(Device &device, offset64_t start = 0) noexcept
             : m_device(device), m_pos(start)
@@ -640,6 +648,8 @@ namespace jio
     class limit_reader
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         explicit limit_reader(Device &device, size64_t limit) noexcept
             : m_device(device), m_left(limit)
         {
@@ -687,6 +697,8 @@ namespace jio
     class limit_writer
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         explicit limit_writer(Device &device, size64_t limit) noexcept
             : m_device(device), m_left(limit)
         {

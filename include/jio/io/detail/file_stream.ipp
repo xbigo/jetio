@@ -21,21 +21,20 @@ namespace jio
 {
     // file_reader
 
-    JIO_INLINE file_reader::file_reader(const path &file, error_code_ptr close_ec)
-        : file_reader(detail::open_stream<detail::file_access::read>(file, open_mode::existing,
-                                                                     close_ec, nullptr))
+    JIO_INLINE file_reader::file_reader(const path &file)
+        : file_reader(
+              detail::open_stream<detail::file_access::read>(file, open_mode::existing, nullptr))
     {
     }
-    JIO_INLINE file_reader::file_reader(adopt_t, native_handle_type handle, error_code_ptr close_ec)
-        : file_reader(detail::adopt_stream<detail::file_access::read>(handle, close_ec, nullptr))
+    JIO_INLINE file_reader::file_reader(adopt_t, native_handle_type handle)
+        : file_reader(detail::adopt_stream<detail::file_access::read>(handle, nullptr))
     {
     }
     JIO_INLINE std::expected<file_reader, error_code> file_reader::make(adopt_t,
-                                                                        native_handle_type handle,
-                                                                        error_code_ptr close_ec)
+                                                                        native_handle_type handle)
     {
         error_code ec;
-        auto impl = detail::adopt_stream<detail::file_access::read>(handle, close_ec, &ec);
+        auto impl = detail::adopt_stream<detail::file_access::read>(handle, &ec);
         if (!impl)
             return std::unexpected(ec);
         return file_reader(std::move(impl));
@@ -45,12 +44,10 @@ namespace jio
     {
         JIO_Expects_critical(m_impl != nullptr);
     }
-    JIO_INLINE std::expected<file_reader, error_code> file_reader::make(const path &file,
-                                                                        error_code_ptr close_ec)
+    JIO_INLINE std::expected<file_reader, error_code> file_reader::make(const path &file)
     {
         error_code ec;
-        auto impl = detail::open_stream<detail::file_access::read>(file, open_mode::existing,
-                                                                   close_ec, &ec);
+        auto impl = detail::open_stream<detail::file_access::read>(file, open_mode::existing, &ec);
         if (!impl)
             return std::unexpected(ec);
         return file_reader(std::move(impl));
@@ -58,6 +55,14 @@ namespace jio
     JIO_INLINE file_reader::file_reader(file_reader &&) noexcept = default;
     JIO_INLINE file_reader &file_reader::operator=(file_reader &&) noexcept = default;
     JIO_INLINE file_reader::~file_reader() = default;
+    JIO_INLINE void file_reader::close(error_code_ptr ec)
+    {
+        const auto impl = std::move(m_impl);
+        if (impl)
+            impl->close(ec);
+        else
+            clear_error(ec);
+    }
 
     JIO_INLINE native_handle_type file_reader::native_handle() const noexcept
     {
@@ -91,21 +96,19 @@ namespace jio
 
     // file_writer
 
-    JIO_INLINE file_writer::file_writer(const path &file, open_mode mode, error_code_ptr close_ec)
-        : file_writer(
-              detail::open_stream<detail::file_access::write>(file, mode, close_ec, nullptr))
+    JIO_INLINE file_writer::file_writer(const path &file, open_mode mode)
+        : file_writer(detail::open_stream<detail::file_access::write>(file, mode, nullptr))
     {
     }
-    JIO_INLINE file_writer::file_writer(adopt_t, native_handle_type handle, error_code_ptr close_ec)
-        : file_writer(detail::adopt_stream<detail::file_access::write>(handle, close_ec, nullptr))
+    JIO_INLINE file_writer::file_writer(adopt_t, native_handle_type handle)
+        : file_writer(detail::adopt_stream<detail::file_access::write>(handle, nullptr))
     {
     }
     JIO_INLINE std::expected<file_writer, error_code> file_writer::make(adopt_t,
-                                                                        native_handle_type handle,
-                                                                        error_code_ptr close_ec)
+                                                                        native_handle_type handle)
     {
         error_code ec;
-        auto impl = detail::adopt_stream<detail::file_access::write>(handle, close_ec, &ec);
+        auto impl = detail::adopt_stream<detail::file_access::write>(handle, &ec);
         if (!impl)
             return std::unexpected(ec);
         return file_writer(std::move(impl));
@@ -116,11 +119,10 @@ namespace jio
         JIO_Expects_critical(m_impl != nullptr);
     }
     JIO_INLINE std::expected<file_writer, error_code> file_writer::make(const path &file,
-                                                                        open_mode mode,
-                                                                        error_code_ptr close_ec)
+                                                                        open_mode mode)
     {
         error_code ec;
-        auto impl = detail::open_stream<detail::file_access::write>(file, mode, close_ec, &ec);
+        auto impl = detail::open_stream<detail::file_access::write>(file, mode, &ec);
         if (!impl)
             return std::unexpected(ec);
         return file_writer(std::move(impl));
@@ -128,6 +130,14 @@ namespace jio
     JIO_INLINE file_writer::file_writer(file_writer &&) noexcept = default;
     JIO_INLINE file_writer &file_writer::operator=(file_writer &&) noexcept = default;
     JIO_INLINE file_writer::~file_writer() = default;
+    JIO_INLINE void file_writer::close(error_code_ptr ec)
+    {
+        const auto impl = std::move(m_impl);
+        if (impl)
+            impl->close(ec);
+        else
+            clear_error(ec);
+    }
 
     JIO_INLINE native_handle_type file_writer::native_handle() const noexcept
     {
@@ -165,22 +175,19 @@ namespace jio
 
     // file_device
 
-    JIO_INLINE file_device::file_device(const path &file, open_mode mode, error_code_ptr close_ec)
-        : file_device(
-              detail::open_stream<detail::file_access::read_write>(file, mode, close_ec, nullptr))
+    JIO_INLINE file_device::file_device(const path &file, open_mode mode)
+        : file_device(detail::open_stream<detail::file_access::read_write>(file, mode, nullptr))
     {
     }
-    JIO_INLINE file_device::file_device(adopt_t, native_handle_type handle, error_code_ptr close_ec)
-        : file_device(
-              detail::adopt_stream<detail::file_access::read_write>(handle, close_ec, nullptr))
+    JIO_INLINE file_device::file_device(adopt_t, native_handle_type handle)
+        : file_device(detail::adopt_stream<detail::file_access::read_write>(handle, nullptr))
     {
     }
     JIO_INLINE std::expected<file_device, error_code> file_device::make(adopt_t,
-                                                                        native_handle_type handle,
-                                                                        error_code_ptr close_ec)
+                                                                        native_handle_type handle)
     {
         error_code ec;
-        auto impl = detail::adopt_stream<detail::file_access::read_write>(handle, close_ec, &ec);
+        auto impl = detail::adopt_stream<detail::file_access::read_write>(handle, &ec);
         if (!impl)
             return std::unexpected(ec);
         return file_device(std::move(impl));
@@ -191,11 +198,10 @@ namespace jio
         JIO_Expects_critical(m_impl != nullptr);
     }
     JIO_INLINE std::expected<file_device, error_code> file_device::make(const path &file,
-                                                                        open_mode mode,
-                                                                        error_code_ptr close_ec)
+                                                                        open_mode mode)
     {
         error_code ec;
-        auto impl = detail::open_stream<detail::file_access::read_write>(file, mode, close_ec, &ec);
+        auto impl = detail::open_stream<detail::file_access::read_write>(file, mode, &ec);
         if (!impl)
             return std::unexpected(ec);
         return file_device(std::move(impl));
@@ -203,6 +209,14 @@ namespace jio
     JIO_INLINE file_device::file_device(file_device &&) noexcept = default;
     JIO_INLINE file_device &file_device::operator=(file_device &&) noexcept = default;
     JIO_INLINE file_device::~file_device() = default;
+    JIO_INLINE void file_device::close(error_code_ptr ec)
+    {
+        const auto impl = std::move(m_impl);
+        if (impl)
+            impl->close(ec);
+        else
+            clear_error(ec);
+    }
 
     JIO_INLINE native_handle_type file_device::native_handle() const noexcept
     {

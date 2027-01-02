@@ -25,21 +25,27 @@ namespace jio::detail
         static constexpr bool writable = Access != file_access::read;
 
         /// Takes the open file `handle`. The destructor reports through `ec`, which may be null.
-        file_stream(HANDLE handle, error_code_ptr ec) noexcept : m_handle(handle), m_ec(ec) {}
+        explicit file_stream(HANDLE handle) noexcept : m_handle(handle) {}
         file_stream(const file_stream &) = delete;
         file_stream &operator=(const file_stream &) = delete;
 
         ~file_stream()
         {
-            if (!::CloseHandle(m_handle))
+            if (m_handle != nullptr)
             {
-                if (m_ec)
-                    *m_ec = windows_code();
+                error_code dropped;
+                close(&dropped);
             }
+        }
+
+        /// Closes the handle, and reports in `ec`. Nothing is left to close afterwards.
+        void close(error_code_ptr ec)
+        {
+            const auto h = std::exchange(m_handle, nullptr);
+            if (!::CloseHandle(h))
+                set_error_or_throw(ec, windows_code());
             else
-            {
-                clear_error(m_ec);
-            }
+                clear_error(ec);
         }
 
         void *native_handle() const noexcept { return m_handle; }
@@ -184,16 +190,13 @@ namespace jio::detail
 
     private:
         HANDLE m_handle{INVALID_HANDLE_VALUE};
-        error_code_ptr m_ec{nullptr};
     };
 
-    /// Opens `file`; `close_ec` is what the returned device reports its close through, and it is
-    /// cleared if the open succeeds. The file is shared with every other opener, as on POSIX.
+    /// Opens `file`. The file is shared with every other opener, as on POSIX.
     /// @throws if the open failed and `open_ec` is null
     /// @return the device, or null if the open failed and `open_ec` is not null
     template <file_access Access>
     std::unique_ptr<file_stream<Access>> open_stream(const path &file, open_mode mode,
-                                                     error_code_ptr close_ec,
                                                      error_code_ptr open_ec)
     {
         DWORD access = 0;
@@ -236,10 +239,9 @@ namespace jio::detail
                                             nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (handle == INVALID_HANDLE_VALUE)
             return fail(windows_code());
-        clear_error(close_ec);
         try
         {
-            return std::make_unique<file_stream<Access>>(handle, close_ec);
+            return std::make_unique<file_stream<Access>>(handle);
         }
         catch (...)
         {
@@ -249,12 +251,11 @@ namespace jio::detail
     }
 
     /// Takes `handle` of the caller. A handle that is not of a disk file (a pipe, a console) is
-    /// refused. `close_ec` is cleared on success; on any failure the handle is still the caller's.
+    /// refused. On any failure the handle is still the caller's.
     /// @throws if the handle is refused and `adopt_ec` is null
     /// @return the device, or null if the handle is refused and `adopt_ec` is not null
     template <file_access Access>
-    std::unique_ptr<file_stream<Access>> adopt_stream(HANDLE handle, error_code_ptr close_ec,
-                                                      error_code_ptr adopt_ec)
+    std::unique_ptr<file_stream<Access>> adopt_stream(HANDLE handle, error_code_ptr adopt_ec)
     {
         JIO_Expects_critical(handle != INVALID_HANDLE_VALUE && handle != nullptr);
         const auto fail = [&](error_code code)
@@ -268,8 +269,7 @@ namespace jio::detail
         LARGE_INTEGER position;
         if (!::SetFilePointerEx(handle, LARGE_INTEGER{}, &position, FILE_CURRENT))
             return fail(windows_code());
-        auto device = std::make_unique<file_stream<Access>>(handle, close_ec);
-        clear_error(close_ec);
+        auto device = std::make_unique<file_stream<Access>>(handle);
         return device;
     }
 } // namespace jio::detail

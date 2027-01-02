@@ -92,28 +92,22 @@ namespace jio
 {
     // file_rd_map
 
-    JIO_INLINE file_rd_map::file_rd_map(const path &file, error_code_ptr close_ec)
-        : m_file(file, close_ec)
-    {
-    }
-    JIO_INLINE file_rd_map::file_rd_map(adopt_t, native_handle_type handle, error_code_ptr close_ec)
-        : m_file(adopt, handle, close_ec)
+    JIO_INLINE file_rd_map::file_rd_map(const path &file) : m_file(file) {}
+    JIO_INLINE file_rd_map::file_rd_map(adopt_t, native_handle_type handle) : m_file(adopt, handle)
     {
     }
     JIO_INLINE file_rd_map::file_rd_map(file_reader file) noexcept : m_file(std::move(file)) {}
-    JIO_INLINE std::expected<file_rd_map, error_code> file_rd_map::make(const path &file,
-                                                                        error_code_ptr close_ec)
+    JIO_INLINE std::expected<file_rd_map, error_code> file_rd_map::make(const path &file)
     {
-        auto opened = file_reader::make(file, close_ec);
+        auto opened = file_reader::make(file);
         if (!opened)
             return std::unexpected(opened.error());
         return file_rd_map(std::move(*opened));
     }
     JIO_INLINE std::expected<file_rd_map, error_code> file_rd_map::make(adopt_t,
-                                                                        native_handle_type handle,
-                                                                        error_code_ptr close_ec)
+                                                                        native_handle_type handle)
     {
-        auto opened = file_reader::make(adopt, handle, close_ec);
+        auto opened = file_reader::make(adopt, handle);
         if (!opened)
             return std::unexpected(opened.error());
         return file_rd_map(std::move(*opened));
@@ -133,29 +127,23 @@ namespace jio
 
     // file_wr_map
 
-    JIO_INLINE file_wr_map::file_wr_map(const path &file, open_mode mode, error_code_ptr close_ec)
-        : m_file(file, mode, close_ec)
-    {
-    }
-    JIO_INLINE file_wr_map::file_wr_map(adopt_t, native_handle_type handle, error_code_ptr close_ec)
-        : m_file(adopt, handle, close_ec)
+    JIO_INLINE file_wr_map::file_wr_map(const path &file, open_mode mode) : m_file(file, mode) {}
+    JIO_INLINE file_wr_map::file_wr_map(adopt_t, native_handle_type handle) : m_file(adopt, handle)
     {
     }
     JIO_INLINE file_wr_map::file_wr_map(file_device file) noexcept : m_file(std::move(file)) {}
     JIO_INLINE std::expected<file_wr_map, error_code> file_wr_map::make(const path &file,
-                                                                        open_mode mode,
-                                                                        error_code_ptr close_ec)
+                                                                        open_mode mode)
     {
-        auto opened = file_device::make(file, mode, close_ec);
+        auto opened = file_device::make(file, mode);
         if (!opened)
             return std::unexpected(opened.error());
         return file_wr_map(std::move(*opened));
     }
     JIO_INLINE std::expected<file_wr_map, error_code> file_wr_map::make(adopt_t,
-                                                                        native_handle_type handle,
-                                                                        error_code_ptr close_ec)
+                                                                        native_handle_type handle)
     {
-        auto opened = file_device::make(adopt, handle, close_ec);
+        auto opened = file_device::make(adopt, handle);
         if (!opened)
             return std::unexpected(opened.error());
         return file_wr_map(std::move(*opened));
@@ -183,28 +171,20 @@ namespace jio
 
     // file_map
 
-    JIO_INLINE file_map::file_map(const path &file, open_mode mode, error_code_ptr close_ec)
-        : m_file(file, mode, close_ec)
-    {
-    }
-    JIO_INLINE file_map::file_map(adopt_t, native_handle_type handle, error_code_ptr close_ec)
-        : m_file(adopt, handle, close_ec)
-    {
-    }
+    JIO_INLINE file_map::file_map(const path &file, open_mode mode) : m_file(file, mode) {}
+    JIO_INLINE file_map::file_map(adopt_t, native_handle_type handle) : m_file(adopt, handle) {}
     JIO_INLINE file_map::file_map(file_device file) noexcept : m_file(std::move(file)) {}
-    JIO_INLINE std::expected<file_map, error_code> file_map::make(const path &file, open_mode mode,
-                                                                  error_code_ptr close_ec)
+    JIO_INLINE std::expected<file_map, error_code> file_map::make(const path &file, open_mode mode)
     {
-        auto opened = file_device::make(file, mode, close_ec);
+        auto opened = file_device::make(file, mode);
         if (!opened)
             return std::unexpected(opened.error());
         return file_map(std::move(*opened));
     }
     JIO_INLINE std::expected<file_map, error_code> file_map::make(adopt_t,
-                                                                  native_handle_type handle,
-                                                                  error_code_ptr close_ec)
+                                                                  native_handle_type handle)
     {
-        auto opened = file_device::make(adopt, handle, close_ec);
+        auto opened = file_device::make(adopt, handle);
         if (!opened)
             return std::unexpected(opened.error());
         return file_map(std::move(*opened));

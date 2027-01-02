@@ -8,7 +8,7 @@
 // and the views they give, file_rd_view and file_wr_view, which have address().
 //
 // A map has no offset and reads nothing itself: it is opened like a file device (the same
-// constructors, `make`, `adopt`, `close_ec` and `native_handle()`, see file_stream.hpp), and
+// constructors, `make`, `adopt` and `native_handle()`, see file_stream.hpp), and
 // gives views. A view is a value of its own, and does not depend on the map that gave it: it
 // stays valid after the map is destroyed (the mapping is the view's). The moved from map is the
 // state of a moved from file device. A view that was moved from, or made by default, is empty.
@@ -79,6 +79,13 @@ namespace jio
         file_rd_view() noexcept = default;
         explicit file_rd_view(detail::mapping mapped) noexcept : m_mapping(std::move(mapped)) {}
 
+        /// Unmaps the bytes; the view is moved from after it.
+        void close(error_code_ptr ec = nullptr) noexcept
+        {
+            m_mapping = detail::mapping{};
+            clear_error(ec);
+        }
+
         [[nodiscard]] const_buffer address() const noexcept
         {
             return m_mapping.buffer<const_buffer>();
@@ -94,6 +101,13 @@ namespace jio
     public:
         file_wr_view() noexcept = default;
         explicit file_wr_view(detail::mapping mapped) noexcept : m_mapping(std::move(mapped)) {}
+
+        /// Unmaps the bytes; the view is moved from after it.
+        void close(error_code_ptr ec = nullptr) noexcept
+        {
+            m_mapping = detail::mapping{};
+            clear_error(ec);
+        }
 
         [[nodiscard]] mutable_buffer address() const noexcept
         {
@@ -111,17 +125,19 @@ namespace jio
         /// Opens the file, which must exist.
         /// @pre file.is_normalized() (critical)
         /// @throws if it cannot be opened
-        explicit file_rd_map(const path &file, error_code_ptr close_ec = nullptr);
-        [[nodiscard]] static std::expected<file_rd_map, error_code> make(
-            const path &file, error_code_ptr close_ec = nullptr);
+        explicit file_rd_map(const path &file);
+        [[nodiscard]] static std::expected<file_rd_map, error_code> make(const path &file);
         /// Takes the open file `handle`, see file_stream.hpp.
         /// @throws if the handle is not of a file that has a position
-        explicit file_rd_map(adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
-        [[nodiscard]] static std::expected<file_rd_map, error_code> make(
-            adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        explicit file_rd_map(adopt_t, native_handle_type handle);
+        [[nodiscard]] static std::expected<file_rd_map, error_code> make(adopt_t,
+                                                                         native_handle_type handle);
         file_rd_map(file_rd_map &&) noexcept = default;
         file_rd_map &operator=(file_rd_map &&) noexcept = default;
         ~file_rd_map() = default;
+
+        /// Closes the file, see file_reader::close. The views that were made stay valid.
+        void close(error_code_ptr ec = nullptr) { m_file.close(ec); }
 
         /// @pre is_valid_range(rng)
         /// @return the bytes of `rng`, up to the end of the file if its end is unknown. Reports
@@ -144,17 +160,20 @@ namespace jio
     public:
         /// @pre file.is_normalized() (critical)
         /// @throws if the file cannot be opened
-        explicit file_wr_map(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
-        [[nodiscard]] static std::expected<file_wr_map, error_code> make(
-            const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        explicit file_wr_map(const path &file, open_mode mode);
+        [[nodiscard]] static std::expected<file_wr_map, error_code> make(const path &file,
+                                                                         open_mode mode);
         /// Takes the open file `handle`, see file_stream.hpp: it is open for reading and writing.
         /// @throws if the handle is not of a file that has a position
-        explicit file_wr_map(adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
-        [[nodiscard]] static std::expected<file_wr_map, error_code> make(
-            adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        explicit file_wr_map(adopt_t, native_handle_type handle);
+        [[nodiscard]] static std::expected<file_wr_map, error_code> make(adopt_t,
+                                                                         native_handle_type handle);
         file_wr_map(file_wr_map &&) noexcept = default;
         file_wr_map &operator=(file_wr_map &&) noexcept = default;
         ~file_wr_map() = default;
+
+        /// Closes the file, see file_reader::close. The views that were made stay valid.
+        void close(error_code_ptr ec = nullptr) { m_file.close(ec); }
 
         /// As view_rd, and the file becomes as long as the end of `rng` if it was shorter.
         /// @pre is_valid_range(rng)
@@ -176,17 +195,20 @@ namespace jio
     public:
         /// @pre file.is_normalized() (critical)
         /// @throws if the file cannot be opened
-        explicit file_map(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
-        [[nodiscard]] static std::expected<file_map, error_code> make(
-            const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        explicit file_map(const path &file, open_mode mode);
+        [[nodiscard]] static std::expected<file_map, error_code> make(const path &file,
+                                                                      open_mode mode);
         /// Takes the open file `handle`, see file_stream.hpp: it is open for reading and writing.
         /// @throws if the handle is not of a file that has a position
-        explicit file_map(adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
-        [[nodiscard]] static std::expected<file_map, error_code> make(
-            adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        explicit file_map(adopt_t, native_handle_type handle);
+        [[nodiscard]] static std::expected<file_map, error_code> make(adopt_t,
+                                                                      native_handle_type handle);
         file_map(file_map &&) noexcept = default;
         file_map &operator=(file_map &&) noexcept = default;
         ~file_map() = default;
+
+        /// Closes the file, see file_reader::close. The views that were made stay valid.
+        void close(error_code_ptr ec = nullptr) { m_file.close(ec); }
 
         /// @see file_rd_map::view_rd
         file_rd_view view_rd(offset64_range rng, error_code_ptr ec = nullptr) const;

@@ -23,6 +23,8 @@ namespace jio
     class cache_rd_view
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         cache_rd_view() noexcept = default;
         explicit cache_rd_view(std::vector<std::byte> data) noexcept : m_data(std::move(data)) {}
 
@@ -97,6 +99,8 @@ namespace jio
     class reader_to_view
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         explicit reader_to_view(Device &device) noexcept : m_device(device) {}
 
         Device &underlying() noexcept { return m_device; }
@@ -178,12 +182,10 @@ namespace jio
 
         ~cache_wr_view()
         {
-            if (!m_pending)
-                return;
             try
             {
                 error_code dropped;
-                write_back_(&dropped);
+                close(&dropped);
             }
             catch (...) // NOLINT(bugprone-empty-catch) a destructor must not throw
             {
@@ -191,14 +193,15 @@ namespace jio
         }
 
         /// Writes the bytes to the device, as the destructor does, and reports a failure. The
-        /// view is moved from after it: only destroying it is left.
+        /// view is moved from after it: only destroying it is left. If it throws, the bytes are
+        /// still to be written, and the destructor tries again.
         void close(error_code_ptr ec = nullptr)
         {
             clear_error(ec);
             if (!m_pending)
                 return;
-            m_pending = false;
             write_back_(ec);
+            m_pending = false;
         }
 
         mutable_buffer address() noexcept { return m_data; }
@@ -233,6 +236,8 @@ namespace jio
     class writer_to_view
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         explicit writer_to_view(Device &device) noexcept : m_device(device) {}
 
         Device &underlying() noexcept { return m_device; }

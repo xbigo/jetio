@@ -33,6 +33,8 @@ namespace jio
         class pseudo_common
         {
         public:
+            /// Nothing to do on destruction: does nothing, and the object stays usable.
+            void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
             offset64_t offset(error_code_ptr ec = nullptr) const noexcept
             {
                 clear_error(ec);
@@ -164,6 +166,8 @@ namespace jio
     class generator_device
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         static constexpr bool positional = detail::positional_generator<Generator>;
 
         explicit generator_device(Generator generator) noexcept(
@@ -248,6 +252,8 @@ namespace jio
     class null_device
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         /// @return nothing left: everything is written, up to the largest offset. A write at
         ///         it reports errc::file_too_large, and returns buf.
         const_buffer write(const_buffer buf, error_code_ptr ec = nullptr)
@@ -308,6 +314,8 @@ namespace jio
     class empty_device
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         /// @return nothing: the end of the data is always reached
         mutable_buffer read(mutable_buffer buf, error_code_ptr ec = nullptr) noexcept
         {

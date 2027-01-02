@@ -31,10 +31,8 @@
 // only); on Windows it is not overlapped (FILE_FLAG_OVERLAPPED); on POSIX it is not O_APPEND,
 // for which a write goes to the end, not to the offset.
 //
-// The `close_ec` of both is kept: the destructor closes the file as well as it can and reports
-// a failure through it (it is cleared on success), so it must outlive the device. A failure of
-// the close cannot be reported when `close_ec` is null; it is dropped. On POSIX, interrupted
-// system calls are retried, except the close.
+// The destructor closes the file as well as it can and drops a failure; `close` reports it. On
+// POSIX, interrupted system calls are retried, except the close.
 
 #include <jio/error.hpp>
 #include <jio/io/native_handle.hpp>
@@ -68,20 +66,23 @@ namespace jio
         /// Opens the file, which must exist, with open_mode::existing.
         /// @pre file.is_normalized() (critical)
         /// @throws if it cannot be opened
-        explicit file_reader(const path &file, error_code_ptr close_ec = nullptr);
+        explicit file_reader(const path &file);
         /// The same, giving the error instead of throwing it.
-        [[nodiscard]] static std::expected<file_reader, error_code> make(
-            const path &file, error_code_ptr close_ec = nullptr);
+        [[nodiscard]] static std::expected<file_reader, error_code> make(const path &file);
         /// Takes the open file `handle`, see the head of this file.
         /// @pre handle is valid (critical)
         /// @throws if the handle is not of a file that has a position
-        explicit file_reader(adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        explicit file_reader(adopt_t, native_handle_type handle);
         /// The same, giving the error instead of throwing it.
-        [[nodiscard]] static std::expected<file_reader, error_code> make(
-            adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        [[nodiscard]] static std::expected<file_reader, error_code> make(adopt_t,
+                                                                         native_handle_type handle);
         file_reader(file_reader &&other) noexcept;
         file_reader &operator=(file_reader &&other) noexcept;
         ~file_reader();
+
+        /// Closes the handle, as the destructor does, and reports a failure. The device is
+        /// moved from after it, also when the close fails.
+        void close(error_code_ptr ec = nullptr);
 
         mutable_buffer read(mutable_buffer buf, error_code_ptr ec = nullptr);
         offset64_t offset(error_code_ptr ec = nullptr) const;
@@ -104,20 +105,24 @@ namespace jio
     public:
         /// @pre file.is_normalized() (critical)
         /// @throws if the file cannot be opened
-        explicit file_writer(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        explicit file_writer(const path &file, open_mode mode);
         /// The same, giving the error instead of throwing it.
-        [[nodiscard]] static std::expected<file_writer, error_code> make(
-            const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        [[nodiscard]] static std::expected<file_writer, error_code> make(const path &file,
+                                                                         open_mode mode);
         /// Takes the open file `handle`, see the head of this file.
         /// @pre handle is valid (critical)
         /// @throws if the handle is not of a file that has a position
-        explicit file_writer(adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        explicit file_writer(adopt_t, native_handle_type handle);
         /// The same, giving the error instead of throwing it.
-        [[nodiscard]] static std::expected<file_writer, error_code> make(
-            adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        [[nodiscard]] static std::expected<file_writer, error_code> make(adopt_t,
+                                                                         native_handle_type handle);
         file_writer(file_writer &&other) noexcept;
         file_writer &operator=(file_writer &&other) noexcept;
         ~file_writer();
+
+        /// Closes the handle, as the destructor does, and reports a failure. The device is
+        /// moved from after it, also when the close fails.
+        void close(error_code_ptr ec = nullptr);
 
         const_buffer write(const_buffer buf, error_code_ptr ec = nullptr);
         offset64_t offset(error_code_ptr ec = nullptr) const;
@@ -143,20 +148,24 @@ namespace jio
     public:
         /// @pre file.is_normalized() (critical)
         /// @throws if the file cannot be opened
-        explicit file_device(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        explicit file_device(const path &file, open_mode mode);
         /// The same, giving the error instead of throwing it.
-        [[nodiscard]] static std::expected<file_device, error_code> make(
-            const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        [[nodiscard]] static std::expected<file_device, error_code> make(const path &file,
+                                                                         open_mode mode);
         /// Takes the open file `handle`, see the head of this file.
         /// @pre handle is valid (critical)
         /// @throws if the handle is not of a file that has a position
-        explicit file_device(adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        explicit file_device(adopt_t, native_handle_type handle);
         /// The same, giving the error instead of throwing it.
-        [[nodiscard]] static std::expected<file_device, error_code> make(
-            adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        [[nodiscard]] static std::expected<file_device, error_code> make(adopt_t,
+                                                                         native_handle_type handle);
         file_device(file_device &&other) noexcept;
         file_device &operator=(file_device &&other) noexcept;
         ~file_device();
+
+        /// Closes the handle, as the destructor does, and reports a failure. The device is
+        /// moved from after it, also when the close fails.
+        void close(error_code_ptr ec = nullptr);
 
         mutable_buffer read(mutable_buffer buf, error_code_ptr ec = nullptr);
         const_buffer write(const_buffer buf, error_code_ptr ec = nullptr);

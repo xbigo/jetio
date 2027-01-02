@@ -443,32 +443,12 @@ TEST_CASE("a moved device is the same device", "[file_stream]")
     CHECK(offset(third) == 3);
 }
 
-TEST_CASE("the error code of a device is cleared on success and by the destructor", "[file_stream]")
+TEST_CASE("a failed open is the error of the open", "[file_stream]")
 {
     temp_file file;
-    error_code ec = std::make_error_code(std::errc::io_error);
-    {
-        file_device device(file.get(), open_mode::create, &ec);
-        CHECK(!ec);
-        ec = std::make_error_code(std::errc::io_error);
-    }
-    CHECK(!ec); // the close succeeded
-
-    // make keeps it for the close in the same way
-    ec = std::make_error_code(std::errc::io_error);
-    {
-        const auto made = file_device::make(file.get(), open_mode::create, &ec);
-        REQUIRE(made);
-        CHECK(!ec);
-        ec = std::make_error_code(std::errc::io_error);
-    }
-    CHECK(!ec);
-
-    // a failed open leaves nothing to close: it is the error of the open, not of the close
-    ec = std::make_error_code(std::errc::io_error);
-    const auto missing = file_device::make(file.get() / "no/such"_path, open_mode::existing, &ec);
-    CHECK(!missing);
-    CHECK(ec == std::errc::io_error);
+    const auto missing = file_device::make(file.get() / "no/such"_path, open_mode::existing);
+    REQUIRE(!missing);
+    CHECK(missing.error() == std::errc::no_such_file_or_directory);
 }
 
 #ifdef __linux__
@@ -501,4 +481,25 @@ TEST_CASE("make gives the device, or the error of the open", "[file_stream]")
         file_reader::make(file.get())
             .and_then([](file_reader &&reader) { return attempt(&file_reader::size, reader); });
     CHECK(file_size.value() == 3);
+}
+
+TEST_CASE("close closes the handle and moves the device from", "[file_stream]")
+{
+    temp_file file;
+    file_device origin(file.get(), open_mode::empty);
+    native_handle_type handle = duplicate(origin.native_handle());
+    error_code ec = std::make_error_code(std::errc::io_error);
+    {
+        file_device device(adopt, handle);
+        static_assert(closable<file_device> && closable<file_reader> && closable<file_writer>);
+        CHECK(is_open(handle));
+        device.close(&ec);
+        CHECK(!ec);
+        CHECK(!is_open(handle));
+        device.close(&ec); // nothing left, and not an error
+        CHECK(!ec);
+    }
+
+    file_reader reader(file.get());
+    CHECK_NOTHROW(reader.close());
 }

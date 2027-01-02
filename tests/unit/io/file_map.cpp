@@ -228,3 +228,24 @@ TEST_CASE("a view that was moved from is empty", "[file_map]")
     CHECK(jio::address(view).empty()); // NOLINT(bugprone-use-after-move) empty on purpose
     CHECK(jio::address(file_wr_view{}).empty());
 }
+
+TEST_CASE("a map closes its file, and the views made before stay valid", "[file_map]")
+{
+    temp_file file;
+    {
+        file_writer writer(file.get(), open_mode::empty);
+        jio::write(writer, bytes(100));
+    }
+    static_assert(closable<file_rd_map> && closable<file_wr_map> && closable<file_map> &&
+                  closable<file_rd_view> && closable<file_wr_view>);
+    file_rd_map map(file.get());
+    auto view = jio::view_rd(map, {0, 100});
+    error_code ec;
+    map.close(&ec);
+    CHECK(!ec);
+    REQUIRE(jio::address(view).size() == 100);
+    CHECK(jio::address(view)[5] == std::byte{5});
+    view.close(&ec);
+    CHECK(!ec);
+    CHECK(jio::address(view).empty());
+}

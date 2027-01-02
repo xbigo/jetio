@@ -20,8 +20,7 @@
 // Like the file devices, each class is a handle on an implementation that is private to the
 // library, and a device that was moved from holds nothing: only destruction and assignment are
 // valid there (checked, critical). `native_handle()` gives the handle, which the device owns.
-// The `close_ec` is kept: the destructor reports a failed close through it, and it must outlive
-// the device; without one the failure is dropped.
+// The destructor closes the handle as well as it can and drops a failure; `close` reports it.
 
 #include <jio/error.hpp>
 #include <jio/io/native_handle.hpp>
@@ -42,11 +41,14 @@ namespace jio
     {
     public:
         /// @pre handle is valid (critical)
-        explicit sequence_reader(adopt_t, native_handle_type handle,
-                                 error_code_ptr close_ec = nullptr);
+        explicit sequence_reader(adopt_t, native_handle_type handle);
         sequence_reader(sequence_reader &&other) noexcept;
         sequence_reader &operator=(sequence_reader &&other) noexcept;
         ~sequence_reader();
+
+        /// Closes the handle, as the destructor does, and reports a failure. The device is
+        /// moved from after it, also when the close fails.
+        void close(error_code_ptr ec = nullptr);
 
         /// Gives nothing at the end of the data.
         mutable_buffer read(mutable_buffer buf, error_code_ptr ec = nullptr);
@@ -63,11 +65,14 @@ namespace jio
     {
     public:
         /// @pre handle is valid (critical)
-        explicit sequence_writer(adopt_t, native_handle_type handle,
-                                 error_code_ptr close_ec = nullptr);
+        explicit sequence_writer(adopt_t, native_handle_type handle);
         sequence_writer(sequence_writer &&other) noexcept;
         sequence_writer &operator=(sequence_writer &&other) noexcept;
         ~sequence_writer();
+
+        /// Closes the handle, as the destructor does, and reports a failure. The device is
+        /// moved from after it, also when the close fails.
+        void close(error_code_ptr ec = nullptr);
 
         const_buffer write(const_buffer buf, error_code_ptr ec = nullptr);
         [[nodiscard]] native_handle_type native_handle() const noexcept;
@@ -83,11 +88,14 @@ namespace jio
     {
     public:
         /// @pre handle is valid (critical)
-        explicit sequence_device(adopt_t, native_handle_type handle,
-                                 error_code_ptr close_ec = nullptr);
+        explicit sequence_device(adopt_t, native_handle_type handle);
         sequence_device(sequence_device &&other) noexcept;
         sequence_device &operator=(sequence_device &&other) noexcept;
         ~sequence_device();
+
+        /// Closes the handle, as the destructor does, and reports a failure. The device is
+        /// moved from after it, also when the close fails.
+        void close(error_code_ptr ec = nullptr);
 
         mutable_buffer read(mutable_buffer buf, error_code_ptr ec = nullptr);
         const_buffer write(const_buffer buf, error_code_ptr ec = nullptr);

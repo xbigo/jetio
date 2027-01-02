@@ -20,21 +20,27 @@ namespace jio::detail
         static constexpr bool writable = Access != file_access::read;
 
         /// Takes the open `fd`. The destructor reports through `ec`, which may be null.
-        sequence_stream(int fd, error_code_ptr ec) noexcept : m_fd(fd), m_ec(ec) {}
+        explicit sequence_stream(int fd) noexcept : m_fd(fd) {}
         sequence_stream(const sequence_stream &) = delete;
         sequence_stream &operator=(const sequence_stream &) = delete;
 
         ~sequence_stream()
         {
-            if (::close(m_fd) == -1)
+            if (m_fd != -1)
             {
-                if (m_ec)
-                    *m_ec = errno_code();
+                error_code dropped;
+                close(&dropped);
             }
+        }
+
+        /// Closes the handle, and reports in `ec`. Nothing is left to close afterwards.
+        void close(error_code_ptr ec)
+        {
+            const auto h = std::exchange(m_fd, -1);
+            if (::close(h) == -1)
+                set_error_or_throw(ec, errno_code());
             else
-            {
-                clear_error(m_ec);
-            }
+                clear_error(ec);
         }
 
         int native_handle() const noexcept { return m_fd; }
@@ -79,17 +85,14 @@ namespace jio::detail
 
     private:
         int m_fd{-1};
-        error_code_ptr m_ec{nullptr};
     };
 
-    /// Takes `fd`; `close_ec` is cleared. If the allocation throws, the handle is still the
+    /// Takes `fd`; if the allocation throws, the handle is still the
     /// caller's.
-    template <file_access Access>
-    std::unique_ptr<sequence_stream<Access>> adopt_sequence(int fd, error_code_ptr close_ec)
+    template <file_access Access> std::unique_ptr<sequence_stream<Access>> adopt_sequence(int fd)
     {
         JIO_Expects_critical(fd >= 0);
-        auto device = std::make_unique<sequence_stream<Access>>(fd, close_ec);
-        clear_error(close_ec);
+        auto device = std::make_unique<sequence_stream<Access>>(fd);
         return device;
     }
 } // namespace jio::detail

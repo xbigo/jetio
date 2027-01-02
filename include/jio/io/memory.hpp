@@ -32,6 +32,8 @@ namespace jio
     class buffer_rd_view
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         constexpr const_buffer address() const noexcept { return m_data; }
         constexpr buffer_rd_view() noexcept = default;
         constexpr explicit buffer_rd_view(const_buffer data) noexcept : m_data(data) {}
@@ -45,6 +47,8 @@ namespace jio
     class buffer_wr_view
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         constexpr mutable_buffer address() const noexcept { return m_data; }
         constexpr buffer_wr_view() noexcept = default;
         constexpr explicit buffer_wr_view(mutable_buffer data) noexcept : m_data(data) {}
@@ -161,6 +165,8 @@ namespace jio
     template <read_represent Represent = vector_buffer_represent> class memory_device
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         explicit memory_device(Represent rep = {}) noexcept(
             std::is_nothrow_move_constructible_v<Represent>)
             : m_rep(std::move(rep))

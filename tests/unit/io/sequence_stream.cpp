@@ -85,17 +85,14 @@ TEST_CASE("what a pipe carries is read, and its end is an empty read", "[sequenc
     CHECK(jio::read(source, data).empty()); // and stays the end
 }
 
-TEST_CASE("a device closes the handle it took, and reports it", "[sequence_stream]")
+TEST_CASE("a device closes the handle it took", "[sequence_stream]")
 {
     const auto [in, out] = make_pipe();
-    error_code close_ec = std::make_error_code(std::errc::io_error);
     {
-        sequence_reader source(adopt, in, &close_ec);
-        CHECK(!close_ec); // cleared when the device is made
+        sequence_reader source(adopt, in);
         CHECK(is_open(in));
     }
     CHECK(!is_open(in));
-    CHECK(!close_ec);
     {
         sequence_writer sink(adopt, out);
     }
@@ -147,5 +144,24 @@ TEST_CASE("a write to a pipe that nobody reads is the error of the system", "[se
     CHECK(ec == std::errc::broken_pipe);
     CHECK(rest.size() == 4);
     CHECK_THROWS_AS(jio::write(sink, bytes(4)), io_error);
+}
+#endif
+
+#ifdef __linux__
+TEST_CASE("close closes the handle of a sequence device", "[sequence_stream]")
+{
+    const auto [in, out] = make_pipe();
+    static_assert(closable<sequence_reader> && closable<sequence_writer> &&
+                  closable<sequence_device>);
+    sequence_reader source(adopt, in);
+    sequence_writer sink(adopt, out);
+    error_code ec = std::make_error_code(std::errc::io_error);
+    source.close(&ec);
+    CHECK(!ec);
+    CHECK(!is_open(in));
+    source.close(&ec);
+    CHECK(!ec);
+    CHECK_NOTHROW(sink.close());
+    CHECK(!is_open(out));
 }
 #endif

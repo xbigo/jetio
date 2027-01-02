@@ -19,21 +19,27 @@ namespace jio::detail
         static constexpr bool writable = Access != file_access::read;
 
         /// Takes the open `handle`. The destructor reports through `ec`, which may be null.
-        sequence_stream(HANDLE handle, error_code_ptr ec) noexcept : m_handle(handle), m_ec(ec) {}
+        explicit sequence_stream(HANDLE handle) noexcept : m_handle(handle) {}
         sequence_stream(const sequence_stream &) = delete;
         sequence_stream &operator=(const sequence_stream &) = delete;
 
         ~sequence_stream()
         {
-            if (!::CloseHandle(m_handle))
+            if (m_handle != nullptr)
             {
-                if (m_ec)
-                    *m_ec = windows_code();
+                error_code dropped;
+                close(&dropped);
             }
+        }
+
+        /// Closes the handle, and reports in `ec`. Nothing is left to close afterwards.
+        void close(error_code_ptr ec)
+        {
+            const auto h = std::exchange(m_handle, nullptr);
+            if (!::CloseHandle(h))
+                set_error_or_throw(ec, windows_code());
             else
-            {
-                clear_error(m_ec);
-            }
+                clear_error(ec);
         }
 
         void *native_handle() const noexcept { return m_handle; }
@@ -84,17 +90,15 @@ namespace jio::detail
 
     private:
         HANDLE m_handle{INVALID_HANDLE_VALUE};
-        error_code_ptr m_ec{nullptr};
     };
 
-    /// Takes `handle`; `close_ec` is cleared. If the allocation throws, the handle is still the
+    /// Takes `handle`; if the allocation throws, the handle is still the
     /// caller's.
     template <file_access Access>
-    std::unique_ptr<sequence_stream<Access>> adopt_sequence(HANDLE handle, error_code_ptr close_ec)
+    std::unique_ptr<sequence_stream<Access>> adopt_sequence(HANDLE handle)
     {
         JIO_Expects_critical(handle != INVALID_HANDLE_VALUE && handle != nullptr);
-        auto device = std::make_unique<sequence_stream<Access>>(handle, close_ec);
-        clear_error(close_ec);
+        auto device = std::make_unique<sequence_stream<Access>>(handle);
         return device;
     }
 } // namespace jio::detail

@@ -36,6 +36,8 @@ namespace jio
     class buffered_reader
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         /// @pre capacity > 0
         explicit buffered_reader(Device &device, std::size_t capacity = default_buffer_capacity)
             : m_device(device), m_buffer(std::make_unique_for_overwrite<std::byte[]>(capacity)),
@@ -166,9 +168,8 @@ namespace jio
 
     /// Writes to a device through a buffer: what is written is collected, and goes to the device
     /// when the buffer is full, on `flush`, on `sync`, before the device is moved, and when the
-    /// adaptor is destroyed, which reports a failure through the `flush_ec` that the adaptor was
-    /// given (or drops it: nothing is thrown). A write of as much as the buffer holds goes to
-    /// the device directly.
+    /// adaptor is destroyed, which drops a failure and throws nothing: to see it, call `close`. A
+    /// write of as much as the buffer holds goes to the device directly.
     /// A write that is accepted into the buffer has not failed yet: a failure of the device
     /// comes with the operation that flushes, which is the one that reports it (the bytes that
     /// were not written stay in the buffer, and `flush` can be called again).
@@ -180,11 +181,9 @@ namespace jio
     {
     public:
         /// @pre capacity > 0
-        /// @pre `flush_ec`, if not null, outlives the adaptor
-        explicit buffered_writer(Device &device, std::size_t capacity = default_buffer_capacity,
-                                 error_code_ptr flush_ec = nullptr)
+        explicit buffered_writer(Device &device, std::size_t capacity = default_buffer_capacity)
             : m_device(device), m_buffer(std::make_unique_for_overwrite<std::byte[]>(capacity)),
-              m_capacity(capacity), m_flush_ec(flush_ec)
+              m_capacity(capacity)
         {
             JIO_Expects(capacity > 0);
         }
@@ -195,12 +194,21 @@ namespace jio
         {
             try
             {
-                error_code ignored;
-                flush(m_flush_ec ? m_flush_ec : &ignored);
+                error_code dropped;
+                close(&dropped);
             }
             catch (...) // NOLINT(bugprone-empty-catch) a destructor must not throw
             {
             }
+        }
+
+        /// Writes what is collected and reports a failure. What could not be written is dropped
+        /// then, and the adaptor is moved from. If it throws (no `ec`, or the device throws)
+        /// what is not written is still in the buffer, and the destructor tries again.
+        void close(error_code_ptr ec = nullptr)
+        {
+            flush(ec);
+            m_size = 0;
         }
 
         Device &underlying() noexcept { return m_device; }
@@ -229,12 +237,18 @@ namespace jio
             return buf.last(0);
         }
 
-        /// Writes the buffer to the device. On an error what was not written stays in it.
+        /// Writes the buffer to the device. On an error, also when it is thrown, what was not
+        /// written stays in it, and what was written is not there any more.
         void flush(error_code_ptr ec = nullptr)
         {
-            const const_buffer rest = write_all(m_device, {m_buffer.get(), m_size}, ec);
+            error_code written_ec;
+            const const_buffer rest = write_all(m_device, {m_buffer.get(), m_size}, &written_ec);
             std::copy(rest.begin(), rest.end(), m_buffer.get()); // the rest is at the end
             m_size = rest.size();
+            if (written_ec)
+                set_error_or_throw(ec, written_ec);
+            else
+                clear_error(ec);
         }
 
         /// Flushes, then syncs the device.
@@ -288,7 +302,6 @@ namespace jio
         Device &m_device;
         std::unique_ptr<std::byte[]> m_buffer;
         std::size_t m_capacity;
-        error_code_ptr m_flush_ec;
         std::size_t m_size = 0;
     };
 } // namespace jio

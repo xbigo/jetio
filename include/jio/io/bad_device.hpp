@@ -37,6 +37,8 @@ namespace jio
     template <typename Policy> class bad_device
     {
     public:
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
         explicit bad_device(Policy policy = {}, std::vector<std::byte> data = {})
             : m_policy(std::move(policy)), m_device(vector_buffer_represent{std::move(data), 0})
         {

@@ -310,3 +310,19 @@ TEST_CASE("a moved view writes once", "[cache_view]")
     jio::read(device, out);
     CHECK(out[0] == std::byte{9});
 }
+
+TEST_CASE("a close that throws leaves the bytes to the destructor, which tries again",
+          "[cache_view]")
+{
+    bad_device device(bad::on_call(0), bytes(8)); // the first operation, the seek, fails once
+    writer_to_view writable(device);
+    {
+        auto view = view_wr(writable, {2, 4});
+        address(view)[0] = std::byte{100};
+        CHECK_THROWS_AS(view.close(), io_error);
+    }
+    seek(device.memory(), 2);
+    std::vector<std::byte> out(1);
+    jio::read(device.memory(), out);
+    CHECK(out[0] == std::byte{100});
+}

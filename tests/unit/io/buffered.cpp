@@ -56,6 +56,11 @@ namespace
         int syncs = 0;
     };
 
+    const std::vector<std::byte> &data_of(const memory_device<> &device)
+    {
+        return device.underlying().data;
+    }
+
     std::vector<std::byte> take(auto &device, std::size_t n)
     {
         std::vector<std::byte> out(n);
@@ -219,35 +224,76 @@ TEST_CASE("a seek writes what is collected first", "[buffered][writer]")
     CHECK(device.data().size() == 10);
 }
 
-TEST_CASE("a failed flush keeps what was not written, and the destructor reports it",
+TEST_CASE("a failed flush keeps what was not written, and the destructor drops the failure",
           "[buffered][writer]")
 {
     bad_device device(bad::after_bytes(0));
-    error_code flush_ec;
-    {
-        buffered_writer writer(device, 16, &flush_ec);
-        CHECK(jio::write(writer, bytes(4)).empty()); // accepted: it has not failed yet
-        error_code ec;
-        writer.flush(&ec);
-        CHECK(ec == std::errc::io_error);
-        CHECK(writer.buffered() == 4);
-        CHECK_THROWS_AS(writer.flush(), io_error);
-        // a write that needs the room makes the flush, and reports it, taking nothing
-        const auto rest = jio::write(writer, bytes(16, 10), &ec);
-        CHECK(ec == std::errc::io_error);
-        CHECK(rest.size() == 16);
-    }
-    CHECK(flush_ec == std::errc::io_error);
+    CHECK_NOTHROW(
+        [&]
+        {
+            buffered_writer writer(device, 16);
+            CHECK(jio::write(writer, bytes(4)).empty()); // accepted: it has not failed yet
+            error_code ec;
+            writer.flush(&ec);
+            CHECK(ec == std::errc::io_error);
+            CHECK(writer.buffered() == 4);
+            CHECK_THROWS_AS(writer.flush(), io_error);
+            CHECK(writer.buffered() == 4);
+            // a write that needs the room makes the flush, and reports it, taking nothing
+            const auto rest = jio::write(writer, bytes(16, 10), &ec);
+            CHECK(ec == std::errc::io_error);
+            CHECK(rest.size() == 16);
+        }());
 }
 
-TEST_CASE("the destructor reports nothing when everything was written", "[buffered][writer]")
+TEST_CASE("the destructor writes what is collected", "[buffered][writer]")
 {
     traced device;
-    error_code flush_ec = std::make_error_code(std::errc::io_error);
     {
-        buffered_writer writer(device, 16, &flush_ec);
+        buffered_writer writer(device, 16);
         CHECK(jio::write(writer, bytes(4)).empty());
     }
-    CHECK(!flush_ec);
     CHECK(device.data() == bytes(4));
+}
+
+TEST_CASE("close writes what is collected and leaves nothing for the destructor",
+          "[buffered][writer]")
+{
+    traced device;
+    {
+        buffered_writer writer(device, 64);
+        static_assert(closable<buffered_writer<traced>> && closable<buffered_reader<traced>>);
+        CHECK(jio::write(writer, bytes(10)).empty());
+        error_code ec;
+        writer.close(&ec);
+        CHECK(!ec);
+        CHECK(device.data() == bytes(10));
+        CHECK(device.writes == 1);
+    }
+    CHECK(device.writes == 1);
+}
+
+TEST_CASE("a close that reports in the error code drops what could not be written",
+          "[buffered][writer]")
+{
+    bad_device device(bad::after_bytes(0));
+    buffered_writer writer(device, 16);
+    CHECK(jio::write(writer, bytes(4)).empty());
+    error_code ec;
+    writer.close(&ec);
+    CHECK(ec == std::errc::io_error);
+    CHECK(writer.buffered() == 0);
+}
+
+TEST_CASE("a close that throws keeps what is not written, and the destructor tries again",
+          "[buffered][writer]")
+{
+    bad_device device(bad::on_call(0)); // the first write fails, once
+    {
+        buffered_writer writer(device, 16);
+        CHECK(jio::write(writer, bytes(4)).empty());
+        CHECK_THROWS_AS(writer.close(), io_error);
+        CHECK(writer.buffered() == 4);
+    }
+    CHECK(data_of(device.memory()) == bytes(4));
 }

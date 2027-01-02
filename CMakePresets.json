@@ -48,6 +48,22 @@
             "toolchainFile": "${sourceDir}/cmake/toolchains/msvc-wine-x64.cmake"
         },
         {
+            "name": "clang-cl",
+            "hidden": true,
+            "toolchainFile": "${sourceDir}/cmake/toolchains/clang-cl-x64.cmake"
+        },
+        {
+            "name": "clang-cl-wine",
+            "hidden": true,
+            "inherits": "base",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            },
+            "toolchainFile": "${sourceDir}/cmake/toolchains/clang-cl-wine-x64.cmake"
+        },
+        {
             "name": "msvc",
             "hidden": true,
             "cacheVariables": {
@@ -140,6 +156,40 @@
             "displayName": "Windows x64, MSVC under Wine, Release (with debug symbols)",
             "inherits": [
                 "msvc-wine",
+                "release"
+            ]
+        },
+        {
+            "name": "windows-x64-clang-cl-debug",
+            "displayName": "Windows x64, clang-cl, Debug",
+            "inherits": [
+                "windows-x64",
+                "clang-cl",
+                "debug"
+            ]
+        },
+        {
+            "name": "windows-x64-clang-cl-debug-wine",
+            "displayName": "Windows x64, clang-cl, tests under Wine, Debug",
+            "inherits": [
+                "clang-cl-wine",
+                "debug"
+            ]
+        },
+        {
+            "name": "windows-x64-clang-cl-release",
+            "displayName": "Windows x64, clang-cl, Release (with debug symbols)",
+            "inherits": [
+                "windows-x64",
+                "clang-cl",
+                "release"
+            ]
+        },
+        {
+            "name": "windows-x64-clang-cl-release-wine",
+            "displayName": "Windows x64, clang-cl, tests under Wine, Release (with debug symbols)",
+            "inherits": [
+                "clang-cl-wine",
                 "release"
             ]
         },
@@ -250,6 +300,22 @@
     ],
     "buildPresets": [
         {
+            "name": "windows-x64-clang-cl-debug",
+            "configurePreset": "windows-x64-clang-cl-debug"
+        },
+        {
+            "name": "windows-x64-clang-cl-debug-wine",
+            "configurePreset": "windows-x64-clang-cl-debug-wine"
+        },
+        {
+            "name": "windows-x64-clang-cl-release",
+            "configurePreset": "windows-x64-clang-cl-release"
+        },
+        {
+            "name": "windows-x64-clang-cl-release-wine",
+            "configurePreset": "windows-x64-clang-cl-release-wine"
+        },
+        {
             "name": "windows-x64-msvc-debug-wine",
             "configurePreset": "windows-x64-msvc-debug-wine"
         },
@@ -344,6 +410,26 @@
         {
             "name": "windows-x64-msvc-release-wine",
             "configurePreset": "windows-x64-msvc-release-wine",
+            "inherits": "test-base"
+        },
+        {
+            "name": "windows-x64-clang-cl-debug",
+            "configurePreset": "windows-x64-clang-cl-debug",
+            "inherits": "test-base"
+        },
+        {
+            "name": "windows-x64-clang-cl-debug-wine",
+            "configurePreset": "windows-x64-clang-cl-debug-wine",
+            "inherits": "test-base"
+        },
+        {
+            "name": "windows-x64-clang-cl-release",
+            "configurePreset": "windows-x64-clang-cl-release",
+            "inherits": "test-base"
+        },
+        {
+            "name": "windows-x64-clang-cl-release-wine",
+            "configurePreset": "windows-x64-clang-cl-release-wine",
             "inherits": "test-base"
         },
         {

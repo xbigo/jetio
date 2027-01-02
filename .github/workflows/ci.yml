@@ -94,7 +94,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [windows-x64-msvc-debug, windows-x64-msvc-release]
+        preset:
+          - windows-x64-msvc-debug
+          - windows-x64-msvc-release
+          - windows-x64-clang-cl-debug
+          - windows-x64-clang-cl-release
     steps:
       - uses: actions/checkout@v7
       - uses: ilammy/msvc-dev-cmd@v1

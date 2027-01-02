@@ -5,13 +5,22 @@
 add_library(jetio_dev_options INTERFACE)
 add_library(jetio::dev_options ALIAS jetio_dev_options)
 
-set(_gnu_like "$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>")
-set(_msvc "$<COMPILE_LANG_AND_ID:CXX,MSVC>")
+# clang-cl takes the options of MSVC (there -Wall means -Weverything), so it counts as MSVC.
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    set(_gnu_like "0")
+    set(_msvc "$<COMPILE_LANGUAGE:CXX>")
+else()
+    set(_gnu_like "$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>")
+    set(_msvc "0")
+endif()
+set(_clang_cl "$<AND:${_msvc},$<COMPILE_LANG_AND_ID:CXX,Clang>>")
 
 # Warnings. -pedantic-errors turns every non-ISO extension into an error.
 target_compile_options(jetio_dev_options INTERFACE
     "$<${_gnu_like}:-Wall;-Wextra;-Wpedantic;-pedantic-errors;-Wshadow;-Wconversion;-Wsign-conversion;-Wold-style-cast;-Wcast-align;-Wnon-virtual-dtor;-Woverloaded-virtual;-Wdouble-promotion;-Wformat=2;-Wimplicit-fallthrough>"
-    "$<${_msvc}:/W4;/permissive-;/Zc:__cplusplus;/utf-8;/EHsc>")
+    "$<${_msvc}:/W4;/permissive-;/Zc:__cplusplus;/utf-8;/EHsc>"
+    # /W4 is -Wall -Wextra there; the rest of the warnings of Clang
+    "$<${_clang_cl}:-Wpedantic;-Wshadow;-Wconversion;-Wsign-conversion;-Wold-style-cast;-Wcast-align;-Wnon-virtual-dtor;-Woverloaded-virtual;-Wdouble-promotion;-Wformat=2;-Wimplicit-fallthrough>")
 
 if(JETIO_WARNINGS_AS_ERRORS)
     target_compile_options(jetio_dev_options INTERFACE
@@ -48,3 +57,4 @@ endif()
 
 unset(_gnu_like)
 unset(_msvc)
+unset(_clang_cl)

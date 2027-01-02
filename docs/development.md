@@ -27,7 +27,7 @@ The modules that the tools need are listed in `tools/py/requirements.txt`, for t
 
 ### Windows under Wine
 
-The presets `windows-x64-msvc-debug-wine` and `windows-x64-msvc-release-wine` build with MSVC and run the tests under Wine, in a second image (`tools/docker/msvc-wine.Dockerfile`, set up by [msvc-wine](https://github.com/mstorsjo/msvc-wine)), with the toolset and SDK of the Windows runners of CI. No virtual machine is needed. The first use downloads MSVC and the Windows SDK and makes an image of about 6 GB, and needs the license to be accepted:
+The presets `windows-x64-msvc-debug-wine` and `windows-x64-msvc-release-wine` build with MSVC and run the tests under Wine, in a second image (`tools/docker/msvc-wine.Dockerfile`, set up by [msvc-wine](https://github.com/mstorsjo/msvc-wine)), with the toolset and SDK of the Windows runners of CI. No virtual machine is needed. The first use downloads MSVC and the Windows SDK and makes an image of about 8.5 GB, and needs the license to be accepted:
 
 ```sh
 export JETIO_MSVC_ACCEPT_LICENSE=yes   # after reading https://go.microsoft.com/fwlink/?LinkId=2086102
@@ -35,6 +35,8 @@ tools/jetio-dev configure -p windows-x64-msvc-debug-wine
 tools/jetio-dev build -p windows-x64-msvc-debug-wine
 tools/jetio-dev test -p windows-x64-msvc-debug-wine
 ```
+
+`windows-x64-clang-cl-debug-wine` and `windows-x64-clang-cl-release-wine` use the same image, with the `clang-cl` and `lld-link` that come with MSVC, which run under Wine too. `windows-x64-clang-cl-debug` and `-release` (without `-wine`) are for a Windows host, in a developer prompt of Visual Studio, whose own `clang-cl` they use.
 
 MSVC and the SDK are not redistributable, so the image stays on the machine that made it. Wine is not Windows: the Windows jobs of CI stay the reference for the behaviour of the Win32 calls.
 

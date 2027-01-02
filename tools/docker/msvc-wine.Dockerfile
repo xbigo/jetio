@@ -21,8 +21,14 @@ RUN git clone -q https://github.com/mstorsjo/msvc-wine /tmp/msvc-wine \
     && cd /tmp/msvc-wine \
     && git checkout -q "$MSVC_WINE_COMMIT" \
     && PYTHONUNBUFFERED=1 ./vsdownload.py --accept-license --dest /opt/msvc \
-        --msvc-version "$MSVC_VERSION" --sdk-version "$SDK_VERSION" --architecture x64 \
+        --msvc-version "$MSVC_VERSION" --sdk-version "$SDK_VERSION" --architecture x64 --with-llvm \
     && ./install.sh /opt/msvc \
+    && for tool in clang-cl clang-scan-deps lld-link llvm-lib; do \
+        sed "s|\"\$BINDIR\"/cl.exe|\"\$BASE_UNIX/VC/Tools/Llvm/x64/bin/$tool.exe\"|" \
+            /opt/msvc/bin/x64/cl > "/opt/msvc/bin/x64/$tool" \
+        && chmod +x "/opt/msvc/bin/x64/$tool" \
+        && test -f "/opt/msvc/VC/Tools/Llvm/x64/bin/$tool.exe" || exit 1; \
+    done \
     && cd / && rm -rf /tmp/msvc-wine /root/.wine /root/.cache
 
 COPY docker/msvc-wine-entry.sh /usr/local/bin/jetio-wine-env

@@ -76,3 +76,6 @@ CMakeUserPresets.json
 __pycache__/
 *.egg-info/
 .venv/
+
+# Worktrees of agent sessions
+.claude/worktrees/

@@ -61,7 +61,7 @@ tools/jetio-dev format [--check]
 tools/jetio-dev clean -p <preset>
 ```
 
-A pre-commit hook rejects a commit with C++ files if `format --check` fails; enable it once per clone with `git config core.hooksPath tools/hooks`. It checks the files of the working tree, not only what is staged.
+A pre-commit hook rejects a commit if clang-format would change one of its C++ files; enable it once per clone with `git config core.hooksPath tools/hooks`. It checks the staged content with the `clang-format` of the host, not that of the container, and only warns if there is none.
 
 `bench` measures: each case of the benchmarks runs for 100 ms (the arguments after `--` go to `jetio_benchmarks`). `bench-compare` compares the working tree (built as for `bench`) with a revision, `HEAD` or `-r <ref>`, which it builds in its own checkout under `build/bench-base`: both run 10 times, and `compare.py` of Google Benchmark gives, for each benchmark, the differences of the median and of the mean and the p-value of the Mann-Whitney U test (`tools/jetio-dev bench-compare -p linux-x64-gcc-release -- --benchmark_filter='^path_'`). The two sets run one after the other, so the drift of the machine shows as a difference: the same code against itself gave a p-value of 0.002 once; take a difference that is small, or one that does not repeat, for noise. The short smoke run of the benchmarks, which is what CI does, is the ctest preset `<preset>-bench`: `tools/jetio-dev test -p linux-x64-gcc-release-bench`.
 

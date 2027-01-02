@@ -6,7 +6,7 @@
 // there, and a write at it is an error. (bad_device.hpp has the one that fails on demand.)
 
 #include <jio/iocore.hpp>
-#include <jio/std/arithmetic.hpp>
+#include <jio/std/saturating.hpp>
 
 #include <algorithm>
 #include <concepts>

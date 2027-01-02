@@ -4,7 +4,7 @@
 
 #include <jio/io/detail/native_posix.ipp>
 #include <jio/io/file_map.hpp>
-#include <jio/std/arithmetic.hpp>
+#include <jio/std/checked.hpp>
 
 #include <sys/mman.h>
 #include <unistd.h>

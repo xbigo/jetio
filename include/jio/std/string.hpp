@@ -24,7 +24,7 @@
 // No member changes a string: assignment and swap replace the whole value. Copies of a shared
 // string may be made and destroyed from several threads.
 
-#include <jio/std/arithmetic.hpp>
+#include <jio/std/checked.hpp>
 #include <jio/std/consteval.hpp>
 #include <jio/std/contract.hpp>
 #include <jio/std/string_view.hpp>

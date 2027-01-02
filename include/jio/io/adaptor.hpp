@@ -10,7 +10,7 @@
 //   sub_device        a window [begin, end) of a random access device, with an own offset
 
 #include <jio/iocore.hpp>
-#include <jio/std/arithmetic.hpp>
+#include <jio/std/checked.hpp>
 
 #include <algorithm>
 #include <concepts>

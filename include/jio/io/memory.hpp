@@ -11,7 +11,7 @@
 //   const_buffer_represent    a buffer of the caller, fixed-size read-only memory
 
 #include <jio/iocore.hpp>
-#include <jio/std/arithmetic.hpp>
+#include <jio/std/checked.hpp>
 
 #include <algorithm>
 #include <concepts>

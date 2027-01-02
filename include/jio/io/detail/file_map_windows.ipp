@@ -5,7 +5,7 @@
 
 #include <jio/io/detail/native_windows.ipp>
 #include <jio/io/file_map.hpp>
-#include <jio/std/arithmetic.hpp>
+#include <jio/std/checked.hpp>
 
 #include <cstddef>
 #include <cstdint>

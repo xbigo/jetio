@@ -1,0 +1,23 @@
+#!/bin/sh
+# Rejects a commit if clang-format would change a C++ file of it: the staged content is checked,
+# with the clang-format of this machine. Enable once per clone: git config core.hooksPath tools/hooks
+
+# the directories and suffixes of jetio-dev format
+files=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR \
+    -- include src tests tools | grep -E '\.(hpp|ipp|cpp|h|cc|ixx|cppm)$')
+[ -n "$files" ] || exit 0
+
+if ! command -v clang-format >/dev/null 2>&1; then
+    echo "pre-commit: warning: clang-format not found, the format is not checked" >&2
+    exit 0
+fi
+
+bad=$(printf '%s\n' "$files" | while IFS= read -r file; do
+    git show ":$file" | clang-format --dry-run --Werror --assume-filename="$file" >/dev/null 2>&1 ||
+        printf '  %s\n' "$file"
+done)
+[ -z "$bad" ] && exit 0
+
+printf 'pre-commit: not formatted:\n%s\n' "$bad" >&2
+echo "pre-commit: fix with clang-format -i <file>, then git add <file>" >&2
+exit 1

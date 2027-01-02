@@ -4,7 +4,7 @@
 // a path being a range would otherwise make of it. Kept apart from path.hpp, as string_io.hpp is
 // from the string.
 
-#include <jio/path.hpp>
+#include <jio/path/path.hpp>
 
 #include <format>
 #include <ostream>

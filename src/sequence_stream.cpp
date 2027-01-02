@@ -1,1 +1,1 @@
-#include <jio/detail/sequence_stream.ipp>
+#include <jio/io/detail/sequence_stream.ipp>

@@ -24,7 +24,7 @@
 // the device; without one the failure is dropped.
 
 #include <jio/error.hpp>
-#include <jio/file_stream.hpp>
+#include <jio/io/native_handle.hpp>
 #include <jio/iocore.hpp>
 #include <jio/types.hpp>
 
@@ -101,5 +101,5 @@ namespace jio
 } // namespace jio
 
 #ifdef JIO_HEADER_ONLY
-#include <jio/detail/sequence_stream.ipp>
+#include <jio/io/detail/sequence_stream.ipp>
 #endif

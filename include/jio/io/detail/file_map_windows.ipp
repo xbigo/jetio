@@ -3,8 +3,8 @@
 // The mapping on Windows, see file_map.ipp. The section that the mapping needs is made for the
 // view and closed when the view is made: the view keeps it alive.
 
-#include <jio/detail/native_windows.ipp>
-#include <jio/file_map.hpp>
+#include <jio/io/detail/native_windows.ipp>
+#include <jio/io/file_map.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -14,7 +14,7 @@
 namespace jio::detail
 {
     JIO_INLINE mapping mapping::map(native_handle_type handle, offset64_range rng, bool writable,
-                                  error_code_ptr ec)
+                                    error_code_ptr ec)
     {
         JIO_Expects(rng.end != unknown_offset && is_valid_range(rng));
         const auto length = to_size_t(range_size(rng));

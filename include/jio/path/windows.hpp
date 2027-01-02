@@ -1,7 +1,7 @@
 #pragma once
 
 // The rules of Windows for paths, as string algorithms for every platform: they are called on
-// Windows only (see native_path.hpp), and the other platforms can test them. The text is UTF-16
+// Windows only (see native.hpp), and the other platforms can test them. The text is UTF-16
 // in a type of two bytes (char16_t, and wchar_t on Windows); the conversion to and from UTF-8
 // is the one of utf8.hpp, which refuses what is not well formed (a lone surrogate), as the
 // constructor of a path refuses what is not UTF-8.
@@ -18,7 +18,7 @@
 // be set so), and a name that ends with a dot or a space, which Windows drops.
 
 #include <jio/error.hpp>
-#include <jio/path.hpp>
+#include <jio/path/path.hpp>
 #include <jio/std/string.hpp>
 #include <jio/string_algo/utf8.hpp>
 

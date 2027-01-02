@@ -2,8 +2,8 @@
 
 // The mapping on POSIX, see file_map.ipp.
 
-#include <jio/detail/native_posix.ipp>
-#include <jio/file_map.hpp>
+#include <jio/io/detail/native_posix.ipp>
+#include <jio/io/file_map.hpp>
 
 #include <sys/mman.h>
 #include <unistd.h>
@@ -15,7 +15,7 @@
 namespace jio::detail
 {
     JIO_INLINE mapping mapping::map(native_handle_type handle, offset64_range rng, bool writable,
-                                  error_code_ptr ec)
+                                    error_code_ptr ec)
     {
         JIO_Expects(rng.end != unknown_offset && is_valid_range(rng));
         const auto length = to_size_t(range_size(rng));

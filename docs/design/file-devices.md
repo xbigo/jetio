@@ -8,10 +8,10 @@ Streams and maps are separate implementations, each independent of the other, co
 
 | Role | Names | Status |
 | --- | --- | --- |
-| Stream | `file_reader`, `file_writer`, `file_device` (reads and writes, like `memory_device`) | POSIX and Windows implemented (`file_stream.hpp`) |
-| Sequential stream | `sequence_reader`, `sequence_writer`, `sequence_device`, over a handle that the caller opened: a pipe, a socket, a terminal | POSIX and Windows implemented (`sequence_stream.hpp`), see below |
-| Map | `file_rd_map`, `file_wr_map`, `file_map` (`read_map`, `write_map`) | POSIX and Windows implemented (`file_map.hpp`) |
-| View | `file_rd_view`, `file_wr_view` (the objects `view_rd` and `view_wr` return, like `buffer_rd_view`) | Implemented (`file_map.hpp`) |
+| Stream | `file_reader`, `file_writer`, `file_device` (reads and writes, like `memory_device`) | POSIX and Windows implemented (`io/file_stream.hpp`) |
+| Sequential stream | `sequence_reader`, `sequence_writer`, `sequence_device`, over a handle that the caller opened: a pipe, a socket, a terminal | POSIX and Windows implemented (`io/sequence_stream.hpp`), see below |
+| Map | `file_rd_map`, `file_wr_map`, `file_map` (`read_map`, `write_map`) | POSIX and Windows implemented (`io/file_map.hpp`) |
+| View | `file_rd_view`, `file_wr_view` (the objects `view_rd` and `view_wr` return, like `buffer_rd_view`) | Implemented (`io/file_map.hpp`) |
 
 `*_view` stays the suffix of view objects, so the map devices are `*_map`. No `std::FILE`: it has no size and no `fsync` of its own, and a buffer that the devices do not have.
 
@@ -36,7 +36,7 @@ Each stream has `native_handle()`, a `noexcept` query for the handle of the syst
 
 ## Sequential devices
 
-`sequence_reader`, `sequence_writer` and `sequence_device` (`sequence_stream.hpp`) are devices over a handle that has no position: a pipe, a socket, a terminal, the standard streams. What these have in common is that the bytes only go forward, in sequence, which a file is not. The name is not the concept `sequence` of the protocol, which is the capability of having an offset and which these lack; `channel` was not taken, since the name may be wanted for multi thread support later. They are not the file devices with a weaker check: a file device has a position to seek and to say, which a pipe has not, and a class whose `seek` fails at run time would move the capability of the type into a test of each call. The protocol says what a device can do by its concepts, so these have fewer: no `offset`, `seek`, `seek_forward`, `size`, `is_eof`, `truncate`, `sync`. They are `reader` and `writer` only (`sequence_device` both, for a socket), so algorithms that need a position do not accept them, at compile time, and those that only read and write (`read_full`, `copy`) take them as they take a file.
+`sequence_reader`, `sequence_writer` and `sequence_device` (`io/sequence_stream.hpp`) are devices over a handle that has no position: a pipe, a socket, a terminal, the standard streams. What these have in common is that the bytes only go forward, in sequence, which a file is not. The name is not the concept `sequence` of the protocol, which is the capability of having an offset and which these lack; `channel` was not taken, since the name may be wanted for multi thread support later. They are not the file devices with a weaker check: a file device has a position to seek and to say, which a pipe has not, and a class whose `seek` fails at run time would move the capability of the type into a test of each call. The protocol says what a device can do by its concepts, so these have fewer: no `offset`, `seek`, `seek_forward`, `size`, `is_eof`, `truncate`, `sync`. They are `reader` and `writer` only (`sequence_device` both, for a socket), so algorithms that need a position do not accept them, at compile time, and those that only read and write (`read_full`, `copy`) take them as they take a file.
 
 - Creation is `sequence_reader(adopt, handle, close_ec)` and the same for the other two; there is no path and no open. The class is a pimpl over an implementation that is private to the library, as the file devices are, with `native_handle()` and the moved from state (destroy and assign only, critical check in `impl_()`). Nothing is refused, so no `make` and no error of the constructor: what can fail is the allocation, which propagates, and then the handle is still the caller's. The rule of ownership is that of [Taking a handle](#taking-a-handle): the device owns it, closes it, reports the close through `close_ec`; the caller gives a duplicate to keep one. An invalid handle is a critical contract violation.
 - `read` is `read(2)` (`ReadFile` on Windows), `write` is `write(2)` (`WriteFile`), at most 1 GiB per call; a short read or write is not an error. The end of data is an empty read: `read` returning 0, and on Windows `ERROR_BROKEN_PIPE` and `ERROR_HANDLE_EOF`, which are how the system says it. An interrupted call is retried.
@@ -84,7 +84,7 @@ The type is `jio::path`, for now `std::filesystem::path`. That is a stand-in, wh
 - A path is immutable, and its content is always UTF-8. It is converted to what the operating system wants only at the call of the system API.
 - A path is the only way to name a file: no function takes a string, since a string carries no encoding, which has been a source of mistakes in the past.
 
-The system API is called only in `detail/file_stream_posix.ipp` and `detail/file_stream_windows.ipp`, so replacing the type touches that file and the signatures.
+The system API is called only in `io/detail/file_stream_posix.ipp` and `io/detail/file_stream_windows.ipp`, so replacing the type touches that file and the signatures.
 
 ## Tests
 

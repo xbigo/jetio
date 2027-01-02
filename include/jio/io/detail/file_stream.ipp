@@ -3,12 +3,12 @@
 // The implementation of file_stream.hpp: included by the header with JIO_HEADER_ONLY, otherwise
 // by src/file_stream.cpp only.
 
-#include <jio/file_stream.hpp>
+#include <jio/io/file_stream.hpp>
 
 #if defined(_WIN32)
-#include <jio/detail/file_stream_windows.ipp>
+#include <jio/io/detail/file_stream_windows.ipp>
 #else
-#include <jio/detail/file_stream_posix.ipp>
+#include <jio/io/detail/file_stream_posix.ipp>
 #endif
 
 #ifdef JIO_HEADER_ONLY

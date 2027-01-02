@@ -4,10 +4,10 @@
 // two native paths, convert both to a path, join them and convert back. A path that is not
 // normalized (one that has a `.`, or a `..` that follows a name) is not converted. To place a
 // path of the outside below a directory, see scope_to. On Windows the text is UTF-16 and the rules
-// of volumes are those of windows_path.hpp.
+// of volumes are those of windows.hpp.
 
 #include <jio/error.hpp>
-#include <jio/path.hpp>
+#include <jio/path/path.hpp>
 #include <jio/std/contract.hpp>
 #include <jio/std/string.hpp>
 
@@ -15,7 +15,7 @@
 #include <string_view>
 
 #if defined(_WIN32)
-#include <jio/windows_path.hpp>
+#include <jio/path/windows.hpp>
 #endif
 
 namespace jio

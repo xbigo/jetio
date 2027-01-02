@@ -2,8 +2,8 @@
 
 // The sequence streams on POSIX, see sequence_stream.ipp.
 
-#include <jio/detail/native_posix.ipp>
-#include <jio/sequence_stream.hpp>
+#include <jio/io/detail/native_posix.ipp>
+#include <jio/io/sequence_stream.hpp>
 
 #include <unistd.h>
 

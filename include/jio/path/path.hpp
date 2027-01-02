@@ -3,7 +3,7 @@
 // Paths. See docs/design/path.md.
 //
 // A path is a special kind of string, and the operations on it are string algorithms: it knows
-// nothing of the file system or of the system (to_native, in native_path.hpp, is the only thing
+// nothing of the file system or of the system (to_native, in native.hpp, is the only thing
 // that does), of what the empty path means, or of what a `..` reaches: it is the text that is
 // worked on. Its text is UTF-8, grammatical (no empty node) and normalized or not, and the
 // separator is `/`.

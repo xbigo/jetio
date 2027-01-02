@@ -62,16 +62,16 @@ Checked by the operations of namespace `jio`, for every device, whether it provi
 
 | Device | Header | Capabilities |
 | --- | --- | --- |
-| `memory_device<Represent>` | `memory.hpp` | Everything the represent allows |
-| `zero_device` | `pseudo.hpp` | Reads zeros, unknown size |
-| `fill_device` | `pseudo.hpp` | Reads a repeated pattern, unknown size |
-| `generator_device<Generator>` | `pseudo.hpp` | Reads the bytes of a generator, unknown size. `g(offset)` (positional, same byte for the same offset): random access. `g()` (sequential, e.g. a random number engine): forward access, skips by making and dropping bytes |
-| `null_device` | `pseudo.hpp` | Discards writes, size 0 |
-| `empty_device` | `pseudo.hpp` | No data, offset 0 |
-| `bad_device<Policy>` | `bad_device.hpp` | A memory device whose operations the policy takes over: it may shorten a read or write, change the arguments, or give an error |
-| `multiplex_device<Device>` | `adaptor.hpp` | Own offset over a shared random access device |
-| `shift_device<Device>` | `adaptor.hpp` | Hides the first `shift` bytes of a forward access device |
-| `sub_device<Device>` | `adaptor.hpp` | Window `[begin, end)` of a random access device, own offset |
+| `memory_device<Represent>` | `io/memory.hpp` | Everything the represent allows |
+| `zero_device` | `io/pseudo.hpp` | Reads zeros, unknown size |
+| `fill_device` | `io/pseudo.hpp` | Reads a repeated pattern, unknown size |
+| `generator_device<Generator>` | `io/pseudo.hpp` | Reads the bytes of a generator, unknown size. `g(offset)` (positional, same byte for the same offset): random access. `g()` (sequential, e.g. a random number engine): forward access, skips by making and dropping bytes |
+| `null_device` | `io/pseudo.hpp` | Discards writes, size 0 |
+| `empty_device` | `io/pseudo.hpp` | No data, offset 0 |
+| `bad_device<Policy>` | `io/bad_device.hpp` | A memory device whose operations the policy takes over: it may shorten a read or write, change the arguments, or give an error |
+| `multiplex_device<Device>` | `io/adaptor.hpp` | Own offset over a shared random access device |
+| `shift_device<Device>` | `io/adaptor.hpp` | Hides the first `shift` bytes of a forward access device |
+| `sub_device<Device>` | `io/adaptor.hpp` | Window `[begin, end)` of a random access device, own offset |
 
 ### Pseudo devices
 
@@ -85,11 +85,11 @@ A write to a fixed-size represent stores what fits, then reports `errc::no_space
 
 ### Views made by copying
 
-`reader_to_view` makes a `read_map` of a reader and `writer_to_view` a `write_map` of a writer, at the price of a copy (`cache_view.hpp`). `view_rd` reads the range into a `cache_rd_view`; the device moves to the begin of the range (forward only, if it cannot seek). `view_wr` gives a `cache_wr_view` whose bytes start as zeros and are written to the device when the view is destroyed. An unknown end of the range is the size of the device if it knows it, otherwise `errc::invalid_argument`. A range beyond the end of the data for `view_rd` is `errc::invalid_argument`.
+`reader_to_view` makes a `read_map` of a reader and `writer_to_view` a `write_map` of a writer, at the price of a copy (`io/cache_view.hpp`). `view_rd` reads the range into a `cache_rd_view`; the device moves to the begin of the range (forward only, if it cannot seek). `view_wr` gives a `cache_wr_view` whose bytes start as zeros and are written to the device when the view is destroyed. An unknown end of the range is the size of the device if it knows it, otherwise `errc::invalid_argument`. A range beyond the end of the data for `view_rd` is `errc::invalid_argument`.
 
 A `cache_wr_view` writes its bytes to the device when it is destroyed, as well as it can: the view keeps the `ec` that `view_wr` was given and the destructor, like any other operation, stores the result there (cleared on success); without an `ec` a failure is dropped and nothing is thrown. A view that `view_wr` could not make (it reports the error and returns an empty view) writes nothing. To see a failure, pass an `ec` and look at it after the view is destroyed; the `ec` must outlive the view. There is no `commit` operation, and whether the bytes reach the device before the view is destroyed is implementation defined. The protocol does not aim at strict durability: `sync` is its coarse way to make data durable, and code that needs control of each write uses a concrete device, where it has the `ec` of every operation.
 
-`read_full` (`algorithm.hpp`) reads until the buffer is full, the data ends or an error occurs, since `read` may return less. `write` may take less than it is given as well (a socket does), so a caller that must write everything calls it again with the unwritten rest, and stops at the first error. What `write` does with an empty buffer is up to the device, which does not block; doing nothing is the simplest.
+`read_full` (`io/algorithm.hpp`) reads until the buffer is full, the data ends or an error occurs, since `read` may return less. `write` may take less than it is given as well (a socket does), so a caller that must write everything calls it again with the unwritten rest, and stops at the first error. What `write` does with an empty buffer is up to the device, which does not block; doing nothing is the simplest.
 
 ### Adaptors
 

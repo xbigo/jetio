@@ -37,8 +37,9 @@
 // system calls are retried, except the close.
 
 #include <jio/error.hpp>
+#include <jio/io/native_handle.hpp>
 #include <jio/iocore.hpp>
-#include <jio/path.hpp>
+#include <jio/path/path.hpp>
 #include <jio/types.hpp>
 
 #include <expected>
@@ -55,29 +56,8 @@ namespace jio
         empty,      ///< an existing file is emptied, a missing one is created
     };
 
-    /// The handle of the system: a file descriptor, or a HANDLE (void *, so that no header of the
-    /// system is needed).
-#if defined(_WIN32)
-    using native_handle_type = void *;
-#else
-    using native_handle_type = int;
-#endif
-
-    /// Tells that the device takes the handle, and closes it.
-    struct adopt_t
-    {
-        explicit adopt_t() = default;
-    };
-    inline constexpr adopt_t adopt{};
-
     namespace detail
     {
-        enum class file_access
-        {
-            read,
-            write,
-            read_write
-        };
         template <file_access> class file_stream;
     } // namespace detail
 
@@ -199,5 +179,5 @@ namespace jio
 } // namespace jio
 
 #ifdef JIO_HEADER_ONLY
-#include <jio/detail/file_stream.ipp>
+#include <jio/io/detail/file_stream.ipp>
 #endif

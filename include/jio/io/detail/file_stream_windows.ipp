@@ -4,9 +4,9 @@
 // offset is the file pointer of the handle, and the calls are synchronous (the handle is not
 // overlapped, so they give no OVERLAPPED).
 
-#include <jio/detail/native_windows.ipp>
-#include <jio/file_stream.hpp>
-#include <jio/native_path.hpp>
+#include <jio/io/detail/native_windows.ipp>
+#include <jio/io/file_stream.hpp>
+#include <jio/path/native.hpp>
 
 #include <algorithm>
 #include <cstddef>

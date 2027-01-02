@@ -1,5 +1,5 @@
 #include <jio/error.hpp>
-#include <jio/memory.hpp>
+#include <jio/io/memory.hpp>
 
 #include <expected>
 #include <new>

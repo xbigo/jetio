@@ -3,8 +3,8 @@
 // The sequence streams on Windows, see sequence_stream.ipp. The calls are synchronous (the
 // handle is not overlapped, so they give no OVERLAPPED).
 
-#include <jio/detail/native_windows.ipp>
-#include <jio/sequence_stream.hpp>
+#include <jio/io/detail/native_windows.ipp>
+#include <jio/io/sequence_stream.hpp>
 
 #include <algorithm>
 #include <cstddef>

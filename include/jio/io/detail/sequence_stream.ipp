@@ -3,12 +3,12 @@
 // The implementation of sequence_stream.hpp: included by the header with JIO_HEADER_ONLY,
 // otherwise by src/sequence_stream.cpp only.
 
-#include <jio/sequence_stream.hpp>
+#include <jio/io/sequence_stream.hpp>
 
 #if defined(_WIN32)
-#include <jio/detail/sequence_stream_windows.ipp>
+#include <jio/io/detail/sequence_stream_windows.ipp>
 #else
-#include <jio/detail/sequence_stream_posix.ipp>
+#include <jio/io/detail/sequence_stream_posix.ipp>
 #endif
 
 #ifdef JIO_HEADER_ONLY

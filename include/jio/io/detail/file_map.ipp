@@ -3,7 +3,7 @@
 // The implementation of file_map.hpp: included by the header with JIO_HEADER_ONLY, otherwise
 // by src/file_map.cpp only.
 
-#include <jio/file_map.hpp>
+#include <jio/io/file_map.hpp>
 
 #ifdef JIO_HEADER_ONLY
 #define JIO_INLINE inline
@@ -12,9 +12,9 @@
 #endif
 
 #if defined(_WIN32)
-#include <jio/detail/file_map_windows.ipp>
+#include <jio/io/detail/file_map_windows.ipp>
 #else
-#include <jio/detail/file_map_posix.ipp>
+#include <jio/io/detail/file_map_posix.ipp>
 #endif
 
 #include <utility>
@@ -69,8 +69,7 @@ namespace jio::detail
         offset64_t end = 0;
         if (has_error(ec) || !map_end(total, rng, false, end, ec))
             return {};
-        return file_rd_view(
-            mapping::map(file.native_handle(), {rng.begin, end}, false, ec));
+        return file_rd_view(mapping::map(file.native_handle(), {rng.begin, end}, false, ec));
     }
 
     template <typename File> file_wr_view map_wr(File &file, offset64_range rng, error_code_ptr ec)
@@ -85,8 +84,7 @@ namespace jio::detail
             if (has_error(ec))
                 return {};
         }
-        return file_wr_view(
-            mapping::map(file.native_handle(), {rng.begin, end}, true, ec));
+        return file_wr_view(mapping::map(file.native_handle(), {rng.begin, end}, true, ec));
     }
 } // namespace jio::detail
 

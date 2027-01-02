@@ -25,9 +25,10 @@
 // The implementation is private to the library, and with JIO_HEADER_ONLY it is included.
 
 #include <jio/error.hpp>
-#include <jio/file_stream.hpp>
+#include <jio/io/file_stream.hpp>
+#include <jio/io/native_handle.hpp>
 #include <jio/iocore.hpp>
-#include <jio/path.hpp>
+#include <jio/path/path.hpp>
 #include <jio/types.hpp>
 
 #include <concepts>
@@ -76,12 +77,12 @@ namespace jio
     {
     public:
         file_rd_view() noexcept = default;
-        explicit file_rd_view(detail::mapping mapped) noexcept
-            : m_mapping(std::move(mapped))
-        {
-        }
+        explicit file_rd_view(detail::mapping mapped) noexcept : m_mapping(std::move(mapped)) {}
 
-        [[nodiscard]] const_buffer address() const noexcept { return m_mapping.buffer<const_buffer>(); }
+        [[nodiscard]] const_buffer address() const noexcept
+        {
+            return m_mapping.buffer<const_buffer>();
+        }
 
     private:
         detail::mapping m_mapping;
@@ -92,10 +93,7 @@ namespace jio
     {
     public:
         file_wr_view() noexcept = default;
-        explicit file_wr_view(detail::mapping mapped) noexcept
-            : m_mapping(std::move(mapped))
-        {
-        }
+        explicit file_wr_view(detail::mapping mapped) noexcept : m_mapping(std::move(mapped)) {}
 
         [[nodiscard]] mutable_buffer address() const noexcept
         {
@@ -207,5 +205,5 @@ namespace jio
 } // namespace jio
 
 #ifdef JIO_HEADER_ONLY
-#include <jio/detail/file_map.ipp>
+#include <jio/io/detail/file_map.ipp>
 #endif

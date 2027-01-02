@@ -1,6 +1,6 @@
 #include <jio/jio.hpp>
-#include <jio/native_path.hpp>
-#include <jio/windows_path.hpp>
+#include <jio/path/native.hpp>
+#include <jio/path/windows.hpp>
 
 #include <string>
 

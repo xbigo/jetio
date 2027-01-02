@@ -1,6 +1,6 @@
 // Properties of the paths that come out of any text: they hold for every one that is made.
 #include <jio/jio.hpp>
-#include <jio/windows_path.hpp>
+#include <jio/path/windows.hpp>
 
 #include <algorithm>
 #include <cstddef>

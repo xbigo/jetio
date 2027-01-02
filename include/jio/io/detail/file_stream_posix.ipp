@@ -3,9 +3,9 @@
 // The file streams on POSIX, see file_stream.ipp. A handle has one operator, the device: the
 // offset is the position of the file description (read, write and lseek), not a copy of it.
 
-#include <jio/detail/native_posix.ipp>
-#include <jio/file_stream.hpp>
-#include <jio/native_path.hpp>
+#include <jio/io/detail/native_posix.ipp>
+#include <jio/io/file_stream.hpp>
+#include <jio/path/native.hpp>
 
 #include <fcntl.h>
 #include <sys/stat.h>

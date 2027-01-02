@@ -3,8 +3,8 @@
 // A device that goes wrong when its policy says so, to test code that must cope with errors and
 // with transfers that stop short.
 
+#include <jio/io/memory.hpp>
 #include <jio/iocore.hpp>
-#include <jio/memory.hpp>
 
 #include <algorithm>
 #include <cstddef>

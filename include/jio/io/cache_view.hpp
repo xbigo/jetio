@@ -7,7 +7,7 @@
 //   writer_to_view  view_wr gives memory that is written to the device when the view is destroyed
 //                   (cache_wr_view)
 
-#include <jio/algorithm.hpp>
+#include <jio/io/algorithm.hpp>
 #include <jio/iocore.hpp>
 
 #include <cstddef>

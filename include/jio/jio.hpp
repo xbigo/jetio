@@ -5,6 +5,7 @@
 #include <jio/bad_device.hpp>
 #include <jio/cache_view.hpp>
 #include <jio/error.hpp>
+#include <jio/file_map.hpp>
 #include <jio/file_stream.hpp>
 #include <jio/iocore.hpp>
 #include <jio/memory.hpp>

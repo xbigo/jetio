@@ -10,8 +10,8 @@ Streams and maps are separate implementations, each independent of the other, co
 | --- | --- | --- |
 | Stream | `file_reader`, `file_writer`, `file_device` (reads and writes, like `memory_device`) | POSIX and Windows implemented (`file_stream.hpp`) |
 | Sequential stream | `sequence_reader`, `sequence_writer`, `sequence_device`, over a handle that the caller opened: a pipe, a socket, a terminal | POSIX and Windows implemented (`sequence_stream.hpp`), see below |
-| Map | `file_rd_map`, `file_wr_map`, `file_map` (`read_map`, `write_map`) | Planned |
-| View | `file_rd_view`, `file_wr_view` (the objects `view_rd` and `view_wr` return, like `buffer_rd_view`) | Planned |
+| Map | `file_rd_map`, `file_wr_map`, `file_map` (`read_map`, `write_map`) | POSIX and Windows implemented (`file_map.hpp`) |
+| View | `file_rd_view`, `file_wr_view` (the objects `view_rd` and `view_wr` return, like `buffer_rd_view`) | Implemented (`file_map.hpp`) |
 
 `*_view` stays the suffix of view objects, so the map devices are `*_map`. No `std::FILE`: it has no size and no `fsync` of its own, and a buffer that the devices do not have.
 
@@ -45,6 +45,19 @@ Each stream has `native_handle()`, a `noexcept` query for the handle of the syst
 - No `sync` (`fsync` of a pipe is `EINVAL`): a device that is flushed is a file, and a file that has a position is a file device.
 - Sockets of Windows (`SOCKET`) are not `HANDLE`s for this purpose (they need `recv` and `send`, and the startup of Winsock) and are left out; a pipe and the console of Windows are handles and are in. A console gives bytes of its code page through `ReadFile`, which is what the device passes on.
 - Not decided, for when a use comes: `offset` as the count of bytes that went through (it would make the device a `sequence`), and `seek_forward` by reading and dropping, as `generator_device` does for a sequential generator.
+
+## Maps
+
+A map gives views: a part of the file mapped into memory (`mmap`; `CreateFileMappingW` and `MapViewOfFile` on Windows), so the bytes are read and written in place, with no copy (the copy is `reader_to_view` of [io protocol](io-protocol.md), for what has no map). The decisions:
+
+- A map is its own kind, not an operation of the streams: it has no offset and reads nothing, only `view_rd` (`file_rd_map`), `view_wr` (`file_wr_map`) or both (`file_map`), with `size`, and for the writing ones `sync` and `truncate`. It is made as a stream is (the path and `open_mode`, `make`, `adopt`, `close_ec`, `native_handle()`), and is built on one: a `file_rd_map` holds a `file_reader`, the others a `file_device`, so the opening, the closing, the size and the state of a moved from device are the streams'. A write map holds a `file_device`, not a `file_writer`: the system maps a file for writing only if it is open for reading too.
+- A view is a value of its own, `file_rd_view` or `file_wr_view` (`address()`), movable and not copyable, empty by default and when moved from (an adaptor needs a view that can be made empty to report an error with). It owns the mapping and unmaps it, so it does not depend on the map that made it and outlives it (the protocol allows a view to be valid for shorter, not longer; this is the documented exception). On Windows the section that the view needs is made for each view and closed at once, the view keeps it.
+- The mapped range starts at a multiple of the granularity of the system (the page size, the allocation granularity on Windows), and the view starts inside it, at the offset that was asked for. The unit of the system is not seen by the caller.
+- `view_rd`: an unknown end is the end of the file; a range beyond the end, or a file that has no size (not a regular file: `size` is `unknown_size`), is `errc::invalid_argument`; a range that does not fit in memory is `errc::value_too_large`; an empty range is an empty view and maps nothing. It is shared (`MAP_SHARED`), so the bytes are those of the file now, including what a view for writing wrote.
+- `view_wr`: as `view_rd`, and the file becomes as long as the end of the range if it was shorter (`truncate`, so the new bytes are zero and it is sparse where the system makes it so: a write to a page that the disk cannot back is a fault of the process). It never makes the file shorter. What is written reaches the file without a call.
+- Not checked, a precondition: the file is not made shorter while a view of it is alive, by the process (`truncate` of the map, or a stream) or by another: what is read or written past the end of the file is a fault of the process (`SIGBUS`, an access violation), not an error. Windows refuses the truncation of a mapped file, POSIX does not, and the views are not tracked by the map, so neither is checked. It is a property of every mapping of a file, and the reason that a file that others may change is read with a stream.
+- `sync` is the `fsync` (`FlushFileBuffers`) of the file. On Linux that writes the pages of the mappings too; on Windows it is not promised that it does (the call for a view is `FlushViewOfFile`), and the library has no flush of a view: durability of what went through a view is the system's, as the protocol says of `sync` (coarse). Left for a use that needs it.
+- Not done: mapping with the protection or the advice (`madvise`, huge pages) of the caller, a private (copy on write) mapping, a map that keeps a view of the whole file and gives parts of it (a view each time is one system call and gives an independent object), a view of an adopted handle that is not a regular file.
 
 ## Streams
 

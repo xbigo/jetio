@@ -1,0 +1,201 @@
+#pragma once
+
+// Devices over files, as maps: a view is a part of the file mapped into memory, so the bytes are
+// read and written in place.
+//   file_rd_map   [ read_map ] [ sizer ]
+//   file_wr_map   [ write_map ] [ sizer, syncer, truncater ]
+//   file_map      both of them
+// and the views they give, file_rd_view and file_wr_view, which have address().
+//
+// A map has no offset and reads nothing itself: it is opened like a file device (the same
+// constructors, `make`, `adopt`, `close_ec` and `native_handle()`, see file_stream.hpp), and
+// gives views. A view is a value of its own, and does not depend on the map that gave it: it
+// stays valid after the map is destroyed (the mapping is the view's). The moved from map is the
+// state of a moved from file device. A view that was moved from, or made by default, is empty.
+//
+// What the caller has to see to, and is not checked: the file is not made shorter while a view
+// of it is alive, by the same process (`truncate` of a map, or another device) or another, since
+// a read or write of the bytes past the end of the file is not an error but a fault of the
+// process (SIGBUS; an access violation on Windows). This holds for every mapping of a file, so
+// a file that others may change is read with a file device. `view_wr` makes the file longer if
+// its range ends beyond the end; the new bytes are zero. It maps the file as shared, so what is
+// written reaches the file without a call, and is seen by the devices of the file; `sync` makes
+// it durable where the system does so for a mapped file (Linux), which is not promised elsewhere.
+//
+// The implementation is private to the library, and with JIO_HEADER_ONLY it is included.
+
+#include <jio/error.hpp>
+#include <jio/file_stream.hpp>
+#include <jio/iocore.hpp>
+#include <jio/path.hpp>
+#include <jio/types.hpp>
+
+#include <cstddef>
+#include <expected>
+#include <utility>
+
+namespace jio
+{
+    namespace detail
+    {
+        /// A part of a file in memory, unmapped by the destructor. Empty by default, and when
+        /// moved from.
+        class mapping
+        {
+        public:
+            mapping() noexcept = default;
+            mapping(mapping &&other) noexcept;
+            mapping &operator=(mapping &&other) noexcept;
+            ~mapping();
+
+            /// Maps `length` bytes of the file of `handle`, from `begin`, for reading or for
+            /// reading and writing, shared. An empty range, and an error, give an empty mapping.
+            static mapping map(native_handle_type handle, offset64_t begin, std::size_t length,
+                               bool writable, error_code_ptr ec);
+
+            [[nodiscard]] std::byte *data() const noexcept { return m_data; }
+            [[nodiscard]] std::size_t size() const noexcept { return m_size; }
+
+        private:
+            void *m_base{nullptr};    // what the system mapped: from a multiple of its granularity
+            std::size_t m_length{0};  // and its length
+            std::byte *m_data{nullptr};
+            std::size_t m_size{0};
+        };
+    } // namespace detail
+
+    /// The bytes of a part of a file, to read.
+    class file_rd_view
+    {
+    public:
+        file_rd_view() noexcept = default;
+        explicit file_rd_view(detail::mapping mapped) noexcept : m_mapping(std::move(mapped)) {}
+
+        [[nodiscard]] const_buffer address() const noexcept
+        {
+            return {m_mapping.data(), m_mapping.size()};
+        }
+
+    private:
+        detail::mapping m_mapping;
+    };
+
+    /// The bytes of a part of a file, to read and write.
+    class file_wr_view
+    {
+    public:
+        file_wr_view() noexcept = default;
+        explicit file_wr_view(detail::mapping mapped) noexcept : m_mapping(std::move(mapped)) {}
+
+        [[nodiscard]] mutable_buffer address() const noexcept
+        {
+            return {m_mapping.data(), m_mapping.size()};
+        }
+
+    private:
+        detail::mapping m_mapping;
+    };
+
+    /// Maps a file to read.
+    class file_rd_map
+    {
+    public:
+        /// Opens the file, which must exist.
+        /// @pre file.is_normalized() (critical)
+        /// @throws if it cannot be opened
+        explicit file_rd_map(const path &file, error_code_ptr close_ec = nullptr);
+        [[nodiscard]] static std::expected<file_rd_map, error_code> make(
+            const path &file, error_code_ptr close_ec = nullptr);
+        /// Takes the open file `handle`, see file_stream.hpp.
+        /// @throws if the handle is not of a file that has a position
+        explicit file_rd_map(adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        [[nodiscard]] static std::expected<file_rd_map, error_code> make(
+            adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        file_rd_map(file_rd_map &&) noexcept = default;
+        file_rd_map &operator=(file_rd_map &&) noexcept = default;
+        ~file_rd_map() = default;
+
+        /// @pre is_valid_range(rng)
+        /// @return the bytes of `rng`, up to the end of the file if its end is unknown. Reports
+        ///         errc::invalid_argument, and gives an empty view, if the range is beyond the
+        ///         end of the file or the file has no size (it is not a regular file),
+        ///         errc::value_too_large if it does not fit in memory, and the error of the
+        ///         system if it cannot be mapped.
+        file_rd_view view_rd(offset64_range rng, error_code_ptr ec = nullptr) const;
+        size64_t size(error_code_ptr ec = nullptr) const;
+        [[nodiscard]] native_handle_type native_handle() const noexcept;
+
+    private:
+        explicit file_rd_map(file_reader file) noexcept;
+        file_reader m_file;
+    };
+
+    /// Maps a file to write. The file is opened for reading as well, which the system needs.
+    class file_wr_map
+    {
+    public:
+        /// @pre file.is_normalized() (critical)
+        /// @throws if the file cannot be opened
+        explicit file_wr_map(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        [[nodiscard]] static std::expected<file_wr_map, error_code> make(
+            const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        /// Takes the open file `handle`, see file_stream.hpp: it is open for reading and writing.
+        /// @throws if the handle is not of a file that has a position
+        explicit file_wr_map(adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        [[nodiscard]] static std::expected<file_wr_map, error_code> make(
+            adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        file_wr_map(file_wr_map &&) noexcept = default;
+        file_wr_map &operator=(file_wr_map &&) noexcept = default;
+        ~file_wr_map() = default;
+
+        /// As view_rd, and the file becomes as long as the end of `rng` if it was shorter.
+        /// @pre is_valid_range(rng)
+        file_wr_view view_wr(offset64_range rng, error_code_ptr ec = nullptr);
+        size64_t size(error_code_ptr ec = nullptr) const;
+        void sync(error_code_ptr ec = nullptr);
+        /// @return the size afterwards; on an error the unchanged size
+        size64_t truncate(size64_t new_size, error_code_ptr ec = nullptr);
+        [[nodiscard]] native_handle_type native_handle() const noexcept;
+
+    private:
+        explicit file_wr_map(file_device file) noexcept;
+        file_device m_file;
+    };
+
+    /// Maps a file to read and write.
+    class file_map
+    {
+    public:
+        /// @pre file.is_normalized() (critical)
+        /// @throws if the file cannot be opened
+        explicit file_map(const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        [[nodiscard]] static std::expected<file_map, error_code> make(
+            const path &file, open_mode mode, error_code_ptr close_ec = nullptr);
+        /// Takes the open file `handle`, see file_stream.hpp: it is open for reading and writing.
+        /// @throws if the handle is not of a file that has a position
+        explicit file_map(adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        [[nodiscard]] static std::expected<file_map, error_code> make(
+            adopt_t, native_handle_type handle, error_code_ptr close_ec = nullptr);
+        file_map(file_map &&) noexcept = default;
+        file_map &operator=(file_map &&) noexcept = default;
+        ~file_map() = default;
+
+        /// @see file_rd_map::view_rd
+        file_rd_view view_rd(offset64_range rng, error_code_ptr ec = nullptr) const;
+        /// @see file_wr_map::view_wr
+        file_wr_view view_wr(offset64_range rng, error_code_ptr ec = nullptr);
+        size64_t size(error_code_ptr ec = nullptr) const;
+        void sync(error_code_ptr ec = nullptr);
+        /// @return the size afterwards; on an error the unchanged size
+        size64_t truncate(size64_t new_size, error_code_ptr ec = nullptr);
+        [[nodiscard]] native_handle_type native_handle() const noexcept;
+
+    private:
+        explicit file_map(file_device file) noexcept;
+        file_device m_file;
+    };
+} // namespace jio
+
+#ifdef JIO_HEADER_ONLY
+#include <jio/detail/file_map.ipp>
+#endif

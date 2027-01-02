@@ -22,17 +22,14 @@
 namespace jio::detail
 {
     JIO_INLINE mapping::mapping(mapping &&other) noexcept
-        : m_base(std::exchange(other.m_base, nullptr)), m_length(std::exchange(other.m_length, 0)),
-          m_data(std::exchange(other.m_data, nullptr)), m_size(std::exchange(other.m_size, 0))
+        : m_bytes(std::exchange(other.m_bytes, {})), m_before(std::exchange(other.m_before, 0))
     {
     }
     JIO_INLINE mapping &mapping::operator=(mapping &&other) noexcept
     {
         mapping old(std::move(*this));
-        m_base = std::exchange(other.m_base, nullptr);
-        m_length = std::exchange(other.m_length, 0);
-        m_data = std::exchange(other.m_data, nullptr);
-        m_size = std::exchange(other.m_size, 0);
+        m_bytes = std::exchange(other.m_bytes, {});
+        m_before = std::exchange(other.m_before, 0);
         return *this;
     }
 
@@ -51,12 +48,13 @@ namespace jio::detail
             return false;
         }
         end = rng.end == unknown_offset ? static_cast<offset64_t>(total) : rng.end;
-        if (rng.begin > end || (!may_grow && std::cmp_greater(end, total)))
+        const offset64_range known{rng.begin, end};
+        if (!is_valid_range(known) || (!may_grow && !is_valid_range(known, total)))
         {
             set_error_or_throw(ec, std::errc::invalid_argument);
             return false;
         }
-        if (!in_size_t_range(end - rng.begin))
+        if (!in_size_t_range(range_size(known)))
         {
             set_error_or_throw(ec, std::errc::value_too_large);
             return false;
@@ -71,8 +69,8 @@ namespace jio::detail
         offset64_t end = 0;
         if (has_error(ec) || !map_end(total, rng, false, end, ec))
             return {};
-        return file_rd_view(mapping::map(file.native_handle(), rng.begin,
-                                         static_cast<std::size_t>(end - rng.begin), false, ec));
+        return file_rd_view(
+            mapping::map(file.native_handle(), {rng.begin, end}, false, ec));
     }
 
     template <typename File> file_wr_view map_wr(File &file, offset64_range rng, error_code_ptr ec)
@@ -87,8 +85,8 @@ namespace jio::detail
             if (has_error(ec))
                 return {};
         }
-        return file_wr_view(mapping::map(file.native_handle(), rng.begin,
-                                         static_cast<std::size_t>(end - rng.begin), true, ec));
+        return file_wr_view(
+            mapping::map(file.native_handle(), {rng.begin, end}, true, ec));
     }
 } // namespace jio::detail
 

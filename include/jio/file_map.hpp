@@ -30,6 +30,7 @@
 #include <jio/path.hpp>
 #include <jio/types.hpp>
 
+#include <concepts>
 #include <cstddef>
 #include <expected>
 #include <utility>
@@ -39,7 +40,7 @@ namespace jio
     namespace detail
     {
         /// A part of a file in memory, unmapped by the destructor. Empty by default, and when
-        /// moved from.
+        /// moved from. What the views are made of: they see it as the buffer they give.
         class mapping
         {
         public:
@@ -48,19 +49,25 @@ namespace jio
             mapping &operator=(mapping &&other) noexcept;
             ~mapping();
 
-            /// Maps `length` bytes of the file of `handle`, from `begin`, for reading or for
-            /// reading and writing, shared. An empty range, and an error, give an empty mapping.
-            static mapping map(native_handle_type handle, offset64_t begin, std::size_t length,
-                               bool writable, error_code_ptr ec);
+            /// Maps `rng`, shared, for reading or for reading and writing. An empty range, and an
+            /// error, give an empty mapping.
+            /// @pre rng.end is known, and rng.end - rng.begin is in std::size_t
+            static mapping map(native_handle_type handle, offset64_range rng, bool writable,
+                               error_code_ptr ec);
 
-            [[nodiscard]] std::byte *data() const noexcept { return m_data; }
-            [[nodiscard]] std::size_t size() const noexcept { return m_size; }
+            /// The memory of the range that was mapped, as `const_buffer`, or as `mutable_buffer`
+            /// if it was mapped for writing.
+            template <typename Buffer>
+                requires std::same_as<Buffer, const_buffer> || std::same_as<Buffer, mutable_buffer>
+            [[nodiscard]] Buffer buffer() const noexcept
+            {
+                return m_bytes;
+            }
 
         private:
-            void *m_base{nullptr};   // what the system mapped: from a multiple of its granularity
-            std::size_t m_length{0}; // and its length
-            std::byte *m_data{nullptr};
-            std::size_t m_size{0};
+            mutable_buffer m_bytes;
+            std::size_t m_before{0}; // what the system mapped starts this far before the bytes,
+                                     // at a multiple of its granularity
         };
     } // namespace detail
 
@@ -69,12 +76,12 @@ namespace jio
     {
     public:
         file_rd_view() noexcept = default;
-        explicit file_rd_view(detail::mapping mapped) noexcept : m_mapping(std::move(mapped)) {}
-
-        [[nodiscard]] const_buffer address() const noexcept
+        explicit file_rd_view(detail::mapping mapped) noexcept
+            : m_mapping(std::move(mapped))
         {
-            return {m_mapping.data(), m_mapping.size()};
         }
+
+        [[nodiscard]] const_buffer address() const noexcept { return m_mapping.buffer<const_buffer>(); }
 
     private:
         detail::mapping m_mapping;
@@ -85,11 +92,14 @@ namespace jio
     {
     public:
         file_wr_view() noexcept = default;
-        explicit file_wr_view(detail::mapping mapped) noexcept : m_mapping(std::move(mapped)) {}
+        explicit file_wr_view(detail::mapping mapped) noexcept
+            : m_mapping(std::move(mapped))
+        {
+        }
 
         [[nodiscard]] mutable_buffer address() const noexcept
         {
-            return {m_mapping.data(), m_mapping.size()};
+            return m_mapping.buffer<mutable_buffer>();
         }
 
     private:

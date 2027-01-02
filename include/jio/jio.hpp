@@ -8,6 +8,7 @@
 #include <jio/io/cache_view.hpp>
 #include <jio/io/file_map.hpp>
 #include <jio/io/file_stream.hpp>
+#include <jio/io/map_stream.hpp>
 #include <jio/io/memory.hpp>
 #include <jio/io/pseudo.hpp>
 #include <jio/io/sequence_stream.hpp>

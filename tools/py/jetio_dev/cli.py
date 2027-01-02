@@ -23,6 +23,9 @@ DOCKER_BUILD_ENV = "docker/"
 # The default seccomp profile of Docker, plus the personality call that TSan needs (see README.md).
 SECCOMP_PROFILE = ROOT / "tools" / "docker" / "seccomp.json"
 
+# The Python modules of the tools. Installed at run time, so they are not part of the image.
+REQUIREMENTS = ROOT / "tools" / "py" / "requirements.txt"
+
 # The name of the image without the tag. A name with a registry in it (CI uses ghcr.io/...) is pulled
 # before it is built.
 IMAGE_REPO = os.environ.get("JETIO_IMAGE_REPO", "jetio-dev")
@@ -97,6 +100,26 @@ def run(*cmd: str | Path, cwd: Path = ROOT) -> int:
     return subprocess.run(cmd, cwd=cwd, check=False).returncode
 
 
+def venv_python() -> Path:
+    """The Python of the virtual environment with the modules of requirements.txt, which is made
+    again when the file or the Python that it is made from changes."""
+    venv = ROOT / "build" / (DOCKER_BUILD_ENV if use_docker else "") / "venv"
+    python = venv / "bin" / "python"
+    stamp = venv / "jetio-requirements"
+    base = image_name() if use_docker else f"{sys.executable} {sys.version}"
+    wanted = f"{base}\n{REQUIREMENTS.read_text()}"
+    if stamp.exists() and stamp.read_text() == wanted:
+        return python
+    for step in (
+        ("python3" if use_docker else sys.executable, "-m", "venv", "--clear", venv),
+        (python, "-m", "pip", "install", "--quiet", "-r", REQUIREMENTS),
+    ):
+        if run(*step):
+            raise SystemExit(f"installing {REQUIREMENTS} failed")
+    stamp.write_text(wanted)
+    return python
+
+
 def cmd_list(_: argparse.Namespace) -> int:
     return run("cmake", "--list-presets")
 
@@ -146,7 +169,7 @@ def cmd_bench_compare(args: argparse.Namespace) -> int:
     revision, which is built in its own checkout under build/bench-base. Each runs 10 times, so
     that compare.py of Google Benchmark can give the medians, the differences and the p-value of
     the Mann-Whitney U test per benchmark. The extra arguments, after `--`, go to the benchmarks:
-    `-- --benchmark_filter=path_`. It needs python3 with numpy and scipy."""
+    `-- --benchmark_filter=path_`."""
     current = bench_exe(args.preset)
     compare = build_dir(args.preset) / "_deps" / "benchmark-src" / "tools" / "compare.py"
     if not BENCH_BASE.exists():
@@ -164,7 +187,7 @@ def cmd_bench_compare(args: argparse.Namespace) -> int:
     base = BENCH_BASE / "build" / (DOCKER_BUILD_ENV if use_docker else "") / args.preset
     base_exe = base / "tests" / "bench" / "jetio_benchmarks"
     return run(
-        "python3" if use_docker else sys.executable, compare, "benchmarks", base_exe, current,
+        venv_python(), compare, "benchmarks", base_exe, current,
         "--benchmark_repetitions=10", "--benchmark_min_time=0.1s", *args.extra,
     )
 

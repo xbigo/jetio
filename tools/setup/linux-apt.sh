@@ -18,7 +18,7 @@ fi
 # libc++-22 are for the libcxx presets, libclang-rt-dev and libclang-rt-22-dev for the sanitizers
 # and libFuzzer of both clangs.
 packages="
-    ca-certificates git python3
+    ca-certificates git python3 python3-venv
     cmake ninja-build ccache
     gcc g++
     clang clang-format clang-tidy libclang-rt-dev

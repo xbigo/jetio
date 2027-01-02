@@ -8,7 +8,7 @@ To build without Docker, install the same tools natively and pass `--no-docker` 
 
 - CMake 3.28 or newer, Ninja
 - GCC 14+ or Clang 19+ (the libc++ presets use Clang 22 and `libc++-22-dev`; the sanitizer and fuzz presets need the compiler-rt of their Clang, `libclang-rt-dev`; the versions in use are in the [build matrix](design/build-matrix.md))
-- Python 3.10+ (stdlib only) for `tools/jetio-dev`
+- Python 3.10+ with `venv` for `tools/jetio-dev`, which itself uses the standard library only (see [Python modules](#python-modules))
 - clang-format for `jetio-dev format`
 - Network access on first configure of tests and benchmarks (Catch2 and Google Benchmark are
   fetched unless installed)
@@ -20,6 +20,10 @@ The container gets the checkout at the same path as on the host (`-v <checkout>:
 The build trees of the container are `build/docker/<preset>`, those of the host `build/<preset>`: the `binaryDir` of the presets reads the environment variable `JETIO_BUILD_ENV`, which is set to `docker/` in the container and is empty otherwise, so native tools (VS Code CMake Tools, plain `cmake --preset`) are not affected and the two kinds of tree never mix.
 
 The container runs with the default seccomp profile of Docker plus one rule, `personality(ADDR_NO_RANDOMIZE)`, which TSan needs (`tools/docker/seccomp.json`, see its [README](../tools/docker/README.md)).
+
+### Python modules
+
+The modules that the tools need are listed in `tools/py/requirements.txt`, for the container and for the host. They are not part of the image: `tools/jetio-dev` installs them with pip into `build/docker/venv` (`build/venv` on the host) the first time that a command needs them (`bench-compare`), which needs network access, and installs them again when the file or the Python changes. So a change of a module does not change the image.
 
 ## Presets
 
@@ -44,7 +48,7 @@ tools/jetio-dev format [--check]
 tools/jetio-dev clean -p <preset>
 ```
 
-`bench` measures: each case of the benchmarks runs for 100 ms (the arguments after `--` go to `jetio_benchmarks`). `bench-compare` compares the working tree (built as for `bench`) with a revision, `HEAD` or `-r <ref>`, which it builds in its own checkout under `build/bench-base`: both run 10 times, and `compare.py` of Google Benchmark gives, for each benchmark, the differences of the median and of the mean and the p-value of the Mann-Whitney U test (`tools/jetio-dev bench-compare -p linux-x64-gcc-release -- --benchmark_filter='^path_'`). It needs python3 with numpy and scipy. The two sets run one after the other, so the drift of the machine shows as a difference: the same code against itself gave a p-value of 0.002 once; take a difference that is small, or one that does not repeat, for noise. The short smoke run of the benchmarks, which is what CI does, is the ctest preset `<preset>-bench`: `tools/jetio-dev test -p linux-x64-gcc-release-bench`.
+`bench` measures: each case of the benchmarks runs for 100 ms (the arguments after `--` go to `jetio_benchmarks`). `bench-compare` compares the working tree (built as for `bench`) with a revision, `HEAD` or `-r <ref>`, which it builds in its own checkout under `build/bench-base`: both run 10 times, and `compare.py` of Google Benchmark gives, for each benchmark, the differences of the median and of the mean and the p-value of the Mann-Whitney U test (`tools/jetio-dev bench-compare -p linux-x64-gcc-release -- --benchmark_filter='^path_'`). The two sets run one after the other, so the drift of the machine shows as a difference: the same code against itself gave a p-value of 0.002 once; take a difference that is small, or one that does not repeat, for noise. The short smoke run of the benchmarks, which is what CI does, is the ctest preset `<preset>-bench`: `tools/jetio-dev test -p linux-x64-gcc-release-bench`.
 
 Useful CMake targets: `jetio_unit`, `jetio_bench`, `jetio_fuzz` (build one kind of test), `jetio_check` (build and run unit tests, fail if they take too long, see [testing](design/testing.md)).
 

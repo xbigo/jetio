@@ -1,0 +1,6 @@
+# Python modules of the developer tools, for every environment. tools/jetio-dev installs them into
+# build/venv (build/docker/venv in the container) when a command first needs them.
+
+# compare.py of Google Benchmark (jetio-dev bench-compare)
+numpy>=2,<3
+scipy>=1.14,<3

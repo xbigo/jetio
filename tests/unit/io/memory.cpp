@@ -219,7 +219,7 @@ TEST_CASE("a device over a vector of the caller", "[memory]")
     CHECK(storage.size() == 8);
     CHECK(storage[2] == std::byte{10});
     CHECK(storage[7] == std::byte{15});
-    CHECK(pos == 8);
+    CHECK(device.offset() == 8);
 
     CHECK(jio::truncate(device, 3) == 3);
     CHECK(storage.size() == 3);
@@ -232,15 +232,13 @@ TEST_CASE("a device over a vector of the caller", "[memory]")
 TEST_CASE("fixed size writable memory", "[memory]")
 {
     std::array<std::byte, 8> storage{};
-    mutable_buffer buffer(storage);
-    std::size_t pos = 0;
-    memory_device<mutable_buffer_represent> device(mutable_buffer_represent{buffer, pos});
+    memory_device<mutable_buffer_represent> device(mutable_buffer_represent{storage});
 
     SECTION("a write that fits")
     {
         CHECK(jio::write(device, bytes(8)).empty());
         CHECK(storage[7] == std::byte{7});
-        CHECK(pos == 8);
+        CHECK(device.offset() == 8);
     }
 
     SECTION("a write that does not fit is cut and reported")
@@ -252,7 +250,7 @@ TEST_CASE("fixed size writable memory", "[memory]")
         CHECK(ec == std::errc::no_space_on_device);
         CHECK(rest.size() == 3);
         CHECK(rest.data() == data.data() + 3);
-        CHECK(pos == 8);
+        CHECK(device.offset() == 8);
         CHECK(storage[5] == std::byte{1});
         CHECK(storage[7] == std::byte{3});
         CHECK(storage[4] == std::byte{0});
@@ -266,7 +264,7 @@ TEST_CASE("fixed size writable memory", "[memory]")
         error_code ec;
         CHECK(jio::write(device, bytes(1), &ec).size() == 1);
         CHECK(ec == std::errc::no_space_on_device);
-        CHECK(pos == 20);
+        CHECK(device.offset() == 20);
     }
 
     SECTION("a write view cannot grow the memory")
@@ -282,9 +280,7 @@ TEST_CASE("fixed size writable memory", "[memory]")
 TEST_CASE("read-only memory", "[memory]")
 {
     const auto data = bytes(5, 10);
-    const_buffer buffer(data);
-    std::size_t pos = 0;
-    memory_device<const_buffer_represent> device(const_buffer_represent{buffer, pos});
+    memory_device<const_buffer_represent> device(const_buffer_represent{data});
 
     std::vector<std::byte> out(8);
     CHECK(jio::read(device, out).size() == 5);

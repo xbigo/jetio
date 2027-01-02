@@ -7,8 +7,8 @@
 // with `pos(size_t)` as setter. `data` is a contiguous range of std::byte.
 //   vector_buffer_represent   owns a growable std::vector<std::byte>
 //   vector_ref_represent      refers to a growable std::vector<std::byte> of the caller
-//   mutable_buffer_represent  refers to fixed-size writable memory
-//   const_buffer_represent    refers to fixed-size read-only memory
+//   mutable_buffer_represent  a buffer of the caller, fixed-size writable memory
+//   const_buffer_represent    a buffer of the caller, fixed-size read-only memory
 
 #include <jio/iocore.hpp>
 
@@ -122,14 +122,14 @@ namespace jio
 
     struct const_buffer_represent
     {
-        const_buffer &data;
-        std::size_t &pos;
+        const_buffer data;
+        std::size_t pos{0};
     };
 
     struct mutable_buffer_represent
     {
-        mutable_buffer &data;
-        std::size_t &pos;
+        mutable_buffer data;
+        std::size_t pos{0};
     };
 
     struct vector_buffer_represent
@@ -260,6 +260,7 @@ namespace jio
 
         /// Writes buf at the offset. The data grows if the represent can, the gap between the
         /// old end and the offset reads as zero. Writing nothing changes nothing.
+        /// @pre buf does not lie in the data of the device (growing may move it)
         /// @return the part of buf that was not written: empty on success. Reports
         ///         errc::no_space_on_device if the data cannot grow, after writing the part
         ///         that fits. Reports errc::value_too_large if the end of the write does not

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <span>
 #include <system_error>
 #include <tuple>
 #include <type_traits>
@@ -76,6 +77,20 @@ namespace jio
         {
             JIO_Expects_critical(!pattern.empty());
         }
+
+        /// The bytes of `pattern` are the pattern, padding included.
+        /// @pre `pattern` outlives the device (a temporary is refused)
+        template <typename T>
+            requires std::is_trivially_copyable_v<T> &&
+                     (!std::convertible_to<const T &, const_buffer>)
+        explicit fill_device(const T &pattern) noexcept
+            : m_pattern(std::as_bytes(std::span<const T, 1>(&pattern, 1)))
+        {
+        }
+        template <typename T>
+            requires std::is_trivially_copyable_v<T> &&
+                         (!std::convertible_to<const T &, const_buffer>)
+        explicit fill_device(const T &&) = delete;
 
         /// @return buf, filled with the pattern
         mutable_buffer read(mutable_buffer buf, error_code_ptr ec = nullptr) noexcept
@@ -201,8 +216,10 @@ namespace jio
         offset64_t m_pos = 0;
     };
 
-    /// Discards everything written, like /dev/null. The size is always 0, whatever the
-    /// offset. [ writer, syncer, truncater, is_eofer, sizer ]
+    /// Discards everything written, like /dev/null. The size is always 0, whatever the offset;
+    /// the offset is where the writes went on from, so after sequential writes it is the number of
+    /// bytes written, which is how to count what something writes.
+    /// [ writer, syncer, truncater, is_eofer, sizer ]
     class null_device
     {
     public:

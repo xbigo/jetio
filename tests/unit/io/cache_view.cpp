@@ -161,9 +161,7 @@ namespace
     struct small_device
     {
         std::array<std::byte, 4> storage{};
-        mutable_buffer buffer{storage};
-        std::size_t pos = 0;
-        memory_device<mutable_buffer_represent> device{mutable_buffer_represent{buffer, pos}};
+        memory_device<mutable_buffer_represent> device{mutable_buffer_represent{storage}};
     };
 } // namespace
 

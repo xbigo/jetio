@@ -34,9 +34,7 @@ namespace
 int main()
 {
     std::array<std::byte, 8> storage{};
-    mutable_buffer buffer(storage);
-    std::size_t pos = 0;
-    memory_device<mutable_buffer_represent> device(mutable_buffer_represent{buffer, pos});
+    memory_device<mutable_buffer_represent> device(mutable_buffer_represent{storage});
 
     // 1. Without an error code a failure is an exception.
     try

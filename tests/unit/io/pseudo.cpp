@@ -1,6 +1,7 @@
 #include <jio/jio.hpp>
 
 #include <array>
+#include <cstdint>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -28,6 +29,29 @@ TEST_CASE("zero_device reads zeros", "[pseudo]")
     CHECK(device.size() == unknown_size);
     CHECK(seek(device, 100) == 100);
     CHECK(device.offset() == 100);
+}
+
+TEST_CASE("fill_device takes the bytes of an object as its pattern", "[pseudo]")
+{
+    struct rgb
+    {
+        std::uint8_t r, g, b;
+    };
+    const rgb color{1, 2, 3};
+    fill_device device(color);
+    std::vector<std::byte> out(5);
+    CHECK(jio::read(device, out).size() == 5);
+    CHECK(out == std::vector<std::byte>{std::byte{1}, std::byte{2}, std::byte{3}, std::byte{1},
+                                        std::byte{2}});
+}
+
+TEST_CASE("the offset of a null_device counts what was written", "[pseudo]")
+{
+    null_device device;
+    CHECK(jio::write(device, std::vector<std::byte>(5)).empty());
+    CHECK(jio::write(device, std::vector<std::byte>(7)).empty());
+    CHECK(device.offset() == 12);
+    CHECK(device.size() == 0);
 }
 
 TEST_CASE("fill_device repeats its pattern", "[pseudo]")

@@ -1,8 +1,9 @@
 #pragma once
 
-// Devices over files, as streams: every read and write is a system call at the offset the
-// device keeps itself (pread and pwrite, or ReadFile and WriteFile with an offset), so there is
-// no shared file position and no cached size.
+// Devices over files, as streams: every read and write is a system call on the handle, and the
+// offset of the device is the position of the file (read, write and lseek; ReadFile, WriteFile
+// and SetFilePointerEx), so `offset` and `seek` are system calls. A handle has one operator, the
+// device: it is not shared, and there is no cached size.
 //   file_reader   [ sequence, random_access, forward_access ] [ reader, is_eofer, sizer ]
 //   file_writer   [ sequence, random_access, forward_access ] [ writer, syncer, truncater, sizer ]
 //   file_device   both of them
@@ -18,17 +19,17 @@
 //
 // `native_handle()` gives the handle of the system (a file descriptor on POSIX, a HANDLE on
 // Windows) for what the library does not do. It is the device's: it is valid while the device is,
-// and is closed by it. The device does not use the position of the file, so what the caller does
-// with it does not change what the device reads and writes.
+// and is closed by it. The caller does not read, write or seek through it meanwhile.
 //
 // A device can also take a handle that the caller opened: `file_reader(adopt, handle)` and
 // `make(adopt, handle)`. The device owns it then, and closes it (to keep one, the caller gives a
-// duplicate). The handle has to be of a file that has a position, which is not a pipe, a socket
-// or a terminal: it is refused (errc::invalid_seek), and stays the caller's; so it does if the
-// construction fails. The offset of the device starts at the position that the handle has.
-// What the caller has to see to, and is not checked: the handle is open for what the class does
-// (a reader is not given a handle that is write only); on Windows it is not overlapped
-// (FILE_FLAG_OVERLAPPED); on POSIX it is not O_APPEND, for which pwrite ignores the offset.
+// duplicate, which shares the position). The handle has to be of a file that has a position,
+// which is not a pipe, a socket or a terminal (see sequence_stream.hpp for those): it is refused
+// (errc::invalid_seek), and stays the caller's; so it does if the construction fails. The device
+// starts at the position that the handle has. What the caller has to see to, and is not checked:
+// the handle is open for what the class does (a reader is not given a handle that is write
+// only); on Windows it is not overlapped (FILE_FLAG_OVERLAPPED); on POSIX it is not O_APPEND,
+// for which a write goes to the end, not to the offset.
 //
 // The `close_ec` of both is kept: the destructor closes the file as well as it can and reports
 // a failure through it (it is cleared on success), so it must outlive the device. A failure of

@@ -177,6 +177,18 @@ TEST_CASE("an empty buffer is no work", "[file_stream]")
     CHECK(device.size() == 0);
 }
 
+#ifndef _WIN32
+TEST_CASE("a device that is not a regular file has no known size", "[file_stream]")
+{
+    file_reader zero("/dev/zero"_path);
+    CHECK(zero.size() == unknown_size);
+    CHECK(!zero.is_eof());
+    std::vector<std::byte> out(4, std::byte{1});
+    CHECK(jio::read(zero, out).size() == 4);
+    CHECK(out == std::vector<std::byte>(4, std::byte{0}));
+}
+#endif
+
 TEST_CASE("truncate sets the size and keeps the offset", "[file_stream]")
 {
     temp_file file;

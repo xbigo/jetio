@@ -1,9 +1,10 @@
 #pragma once
 
-// The file streams on POSIX, see file_stream.ipp. The offset is kept here, not in the file
-// description, so devices that share a file do not move each other.
+// The file streams on POSIX, see file_stream.ipp. A handle has one operator, the device: the
+// offset is the position of the file description (read, write and lseek), not a copy of it.
 
 #include <jio/file_stream.hpp>
+#include <jio/detail/native_posix.ipp>
 #include <jio/native_path.hpp>
 
 #include <fcntl.h>
@@ -12,46 +13,26 @@
 #include <unistd.h>
 
 #include <algorithm>
-#include <cerrno>
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <string>
 #include <system_error>
+#include <utility>
 
 static_assert(sizeof(off_t) == sizeof(jio::offset64_t),
               "file offsets must be 64 bit: define _FILE_OFFSET_BITS=64");
 
 namespace jio::detail
 {
-    /// The most that one call transfers, so the count fits every platform's limit; a read or a
-    /// write may be short anyway.
-    inline constexpr std::size_t max_transfer = std::size_t{1} << 30;
-
-    inline error_code errno_code() noexcept
-    {
-        return error_code(errno, std::generic_category());
-    }
-
-    template <typename Call> auto retry_on_eintr(Call call)
-    {
-        auto result = call();
-        while (result == -1 && errno == EINTR)
-            result = call();
-        return result;
-    }
-
     template <file_access Access> class file_stream
     {
     public:
         static constexpr bool readable = Access != file_access::write;
         static constexpr bool writable = Access != file_access::read;
 
-        /// Takes the open file `fd`, and the offset it starts at. The destructor reports through
-        /// `ec`, which may be null.
-        file_stream(int fd, error_code_ptr ec, offset64_t off = 0) noexcept
-            : m_fd(fd), m_ec(ec), m_off(off)
-        {
-        }
+        /// Takes the open file `fd`. The destructor reports through `ec`, which may be null.
+        file_stream(int fd, error_code_ptr ec) noexcept : m_fd(fd), m_ec(ec) {}
         file_stream(const file_stream &) = delete;
         file_stream &operator=(const file_stream &) = delete;
 
@@ -73,20 +54,18 @@ namespace jio::detail
         mutable_buffer read(mutable_buffer buf, error_code_ptr ec)
             requires readable
         {
-            const std::size_t count = transfer_count_(buf.size());
-            if (count == 0) // nothing wanted, or nothing exists at the largest offset
+            const std::size_t count = std::min(buf.size(), max_transfer);
+            if (count == 0)
             {
                 clear_error(ec);
                 return buf.first(0);
             }
-            const ssize_t got =
-                retry_on_eintr([&] { return ::pread(m_fd, buf.data(), count, m_off); });
+            const ssize_t got = retry_on_eintr([&] { return ::read(m_fd, buf.data(), count); });
             if (got < 0)
             {
                 set_error_or_throw(ec, errno_code());
                 return buf.first(0);
             }
-            m_off += got;
             clear_error(ec);
             return buf.first(static_cast<std::size_t>(got));
         }
@@ -94,40 +73,46 @@ namespace jio::detail
         const_buffer write(const_buffer buf, error_code_ptr ec)
             requires writable
         {
-            if (buf.empty())
+            const std::size_t count = std::min(buf.size(), max_transfer);
+            if (count == 0)
             {
                 clear_error(ec);
                 return buf;
             }
-            const std::size_t count = transfer_count_(buf.size());
-            if (count == 0)
-            {
-                set_error_or_throw(ec, std::errc::file_too_large);
-                return buf;
-            }
-            const ssize_t put =
-                retry_on_eintr([&] { return ::pwrite(m_fd, buf.data(), count, m_off); });
+            const ssize_t put = retry_on_eintr([&] { return ::write(m_fd, buf.data(), count); });
             if (put < 0)
             {
                 set_error_or_throw(ec, errno_code());
                 return buf;
             }
-            m_off += put;
             clear_error(ec);
             return buf.last(buf.size() - static_cast<std::size_t>(put));
         }
 
-        offset64_t offset(error_code_ptr ec) const noexcept
+        offset64_t offset(error_code_ptr ec) const
         {
+            const off_t position = ::lseek(m_fd, 0, SEEK_CUR);
+            if (position == -1)
+            {
+                set_error_or_throw(ec, errno_code());
+                return 0;
+            }
             clear_error(ec);
-            return m_off;
+            return static_cast<offset64_t>(position);
         }
 
-        offset64_t seek(offset64_t off, error_code_ptr ec) noexcept
+        /// @return the offset afterwards; on an error the unchanged offset
+        offset64_t seek(offset64_t off, error_code_ptr ec)
         {
+            const off_t position = ::lseek(m_fd, static_cast<off_t>(off), SEEK_SET);
+            if (position == -1)
+            {
+                set_error_or_throw(ec, errno_code());
+                error_code ignored;
+                return offset(&ignored);
+            }
             clear_error(ec);
-            m_off = off;
-            return m_off;
+            return static_cast<offset64_t>(position);
         }
 
         size64_t size(error_code_ptr ec) const
@@ -139,21 +124,28 @@ namespace jio::detail
                 return unknown_size;
             }
             clear_error(ec);
-            return static_cast<size64_t>(info.st_size);
+            // only a regular file has a size; of a device the system says 0
+            return S_ISREG(info.st_mode) ? static_cast<size64_t>(info.st_size) : unknown_size;
         }
 
         bool is_eof(error_code_ptr ec) const
             requires readable
         {
-            error_code size_ec;
-            const size64_t end = size(&size_ec);
-            if (size_ec)
+            error_code failure;
+            const size64_t end = size(&failure);
+            if (!failure && end == unknown_size) // there is no end to be at
             {
-                set_error_or_throw(ec, size_ec);
+                clear_error(ec);
+                return false;
+            }
+            const offset64_t position = failure ? 0 : offset(&failure);
+            if (failure)
+            {
+                set_error_or_throw(ec, failure);
                 return true; // no data can be read
             }
             clear_error(ec);
-            return std::cmp_greater_equal(m_off, end);
+            return std::cmp_greater_equal(position, end);
         }
 
         void sync(error_code_ptr ec)
@@ -189,16 +181,8 @@ namespace jio::detail
         }
 
     private:
-        /// @return how much of `wanted` one call transfers at the current offset
-        std::size_t transfer_count_(std::size_t wanted) const noexcept
-        {
-            const auto room = static_cast<size64_t>(std::numeric_limits<offset64_t>::max() - m_off);
-            return static_cast<std::size_t>(std::min<size64_t>({wanted, max_transfer, room}));
-        }
-
         int m_fd{-1};
         error_code_ptr m_ec{nullptr};
-        offset64_t m_off;
     };
 
     /// Opens `file`; `close_ec` is what the returned device reports its close through, and it is
@@ -261,9 +245,8 @@ namespace jio::detail
         }
     }
 
-    /// Takes `fd` of the caller. The position it has is where the device starts, and a handle
-    /// that has none (a pipe) is refused. `close_ec` is cleared on success; on any failure the
-    /// handle is still the caller's.
+    /// Takes `fd` of the caller. A handle that has no position (a pipe) is refused. `close_ec`
+    /// is cleared on success; on any failure the handle is still the caller's.
     /// @throws if the handle is refused and `adopt_ec` is null
     /// @return the device, or null if the handle is refused and `adopt_ec` is not null
     template <file_access Access>
@@ -271,15 +254,13 @@ namespace jio::detail
                                                       error_code_ptr adopt_ec)
     {
         JIO_Expects_critical(fd >= 0);
-        const off_t position = ::lseek(fd, 0, SEEK_CUR);
-        if (position == -1)
+        if (::lseek(fd, 0, SEEK_CUR) == -1)
         {
             set_error_or_throw<io_error>(adopt_ec, errno_code(),
                                          adopt_ec ? std::string() : "cannot take the handle");
             return nullptr;
         }
-        auto device =
-            std::make_unique<file_stream<Access>>(fd, close_ec, static_cast<offset64_t>(position));
+        auto device = std::make_unique<file_stream<Access>>(fd, close_ec);
         clear_error(close_ec);
         return device;
     }

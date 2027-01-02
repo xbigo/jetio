@@ -11,6 +11,7 @@
 #include <jio/native_path.hpp>
 #include <jio/path.hpp>
 #include <jio/pseudo.hpp>
+#include <jio/sequence_stream.hpp>
 #include <jio/std/contract.hpp>
 #include <jio/std/fixed_vector.hpp>
 #include <jio/std/string.hpp>

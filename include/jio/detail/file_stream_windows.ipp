@@ -1,19 +1,12 @@
 #pragma once
 
-// The file streams on Windows, see file_stream.ipp. The offset is kept here, not in the file
-// pointer of the handle, so devices that share a file do not move each other: each transfer
-// gives its own offset in an OVERLAPPED (the handle is not overlapped: the call waits).
+// The file streams on Windows, see file_stream.ipp. A handle has one operator, the device: the
+// offset is the file pointer of the handle, and the calls are synchronous (the handle is not
+// overlapped, so they give no OVERLAPPED).
 
 #include <jio/file_stream.hpp>
+#include <jio/detail/native_windows.ipp>
 #include <jio/native_path.hpp>
-
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -21,29 +14,18 @@
 #include <memory>
 #include <string>
 #include <system_error>
+#include <utility>
 
 namespace jio::detail
 {
-    /// The most that one call transfers: a DWORD holds it; a read or a write may be short anyway.
-    inline constexpr std::size_t max_transfer = std::size_t{1} << 30;
-
-    inline error_code windows_code(DWORD code = ::GetLastError()) noexcept
-    {
-        return error_code(static_cast<int>(code), std::system_category());
-    }
-
     template <file_access Access> class file_stream
     {
     public:
         static constexpr bool readable = Access != file_access::write;
         static constexpr bool writable = Access != file_access::read;
 
-        /// Takes the open file `handle`, and the offset it starts at. The destructor reports
-        /// through `ec`, which may be null.
-        file_stream(HANDLE handle, error_code_ptr ec, offset64_t off = 0) noexcept
-            : m_handle(handle), m_ec(ec), m_off(off)
-        {
-        }
+        /// Takes the open file `handle`. The destructor reports through `ec`, which may be null.
+        file_stream(HANDLE handle, error_code_ptr ec) noexcept : m_handle(handle), m_ec(ec) {}
         file_stream(const file_stream &) = delete;
         file_stream &operator=(const file_stream &) = delete;
 
@@ -65,15 +47,14 @@ namespace jio::detail
         mutable_buffer read(mutable_buffer buf, error_code_ptr ec)
             requires readable
         {
-            const std::size_t count = transfer_count_(buf.size());
-            if (count == 0) // nothing wanted, or nothing exists at the largest offset
+            const std::size_t count = std::min(buf.size(), max_transfer);
+            if (count == 0)
             {
                 clear_error(ec);
                 return buf.first(0);
             }
-            OVERLAPPED at = overlapped_at_(m_off);
             DWORD got = 0;
-            if (!::ReadFile(m_handle, buf.data(), static_cast<DWORD>(count), &got, &at))
+            if (!::ReadFile(m_handle, buf.data(), static_cast<DWORD>(count), &got, nullptr))
             {
                 const DWORD code = ::GetLastError();
                 if (code != ERROR_HANDLE_EOF) // the end of the file is an empty read
@@ -83,7 +64,6 @@ namespace jio::detail
                 }
                 got = 0;
             }
-            m_off += got;
             clear_error(ec);
             return buf.first(got);
         }
@@ -91,40 +71,48 @@ namespace jio::detail
         const_buffer write(const_buffer buf, error_code_ptr ec)
             requires writable
         {
-            if (buf.empty())
+            const std::size_t count = std::min(buf.size(), max_transfer);
+            if (count == 0)
             {
                 clear_error(ec);
                 return buf;
             }
-            const std::size_t count = transfer_count_(buf.size());
-            if (count == 0)
-            {
-                set_error_or_throw(ec, std::errc::file_too_large);
-                return buf;
-            }
-            OVERLAPPED at = overlapped_at_(m_off);
             DWORD put = 0;
-            if (!::WriteFile(m_handle, buf.data(), static_cast<DWORD>(count), &put, &at))
+            if (!::WriteFile(m_handle, buf.data(), static_cast<DWORD>(count), &put, nullptr))
             {
                 set_error_or_throw(ec, windows_code());
                 return buf;
             }
-            m_off += put;
             clear_error(ec);
             return buf.last(buf.size() - put);
         }
 
-        offset64_t offset(error_code_ptr ec) const noexcept
+        offset64_t offset(error_code_ptr ec) const
         {
+            LARGE_INTEGER position;
+            if (!::SetFilePointerEx(m_handle, LARGE_INTEGER{}, &position, FILE_CURRENT))
+            {
+                set_error_or_throw(ec, windows_code());
+                return 0;
+            }
             clear_error(ec);
-            return m_off;
+            return static_cast<offset64_t>(position.QuadPart);
         }
 
-        offset64_t seek(offset64_t off, error_code_ptr ec) noexcept
+        /// @return the offset afterwards; on an error the unchanged offset
+        offset64_t seek(offset64_t off, error_code_ptr ec)
         {
+            LARGE_INTEGER to;
+            to.QuadPart = off;
+            LARGE_INTEGER position;
+            if (!::SetFilePointerEx(m_handle, to, &position, FILE_BEGIN))
+            {
+                set_error_or_throw(ec, windows_code());
+                error_code ignored;
+                return offset(&ignored);
+            }
             clear_error(ec);
-            m_off = off;
-            return m_off;
+            return static_cast<offset64_t>(position.QuadPart);
         }
 
         size64_t size(error_code_ptr ec) const
@@ -142,15 +130,21 @@ namespace jio::detail
         bool is_eof(error_code_ptr ec) const
             requires readable
         {
-            error_code size_ec;
-            const size64_t end = size(&size_ec);
-            if (size_ec)
+            error_code failure;
+            const size64_t end = size(&failure);
+            if (!failure && end == unknown_size) // there is no end to be at
             {
-                set_error_or_throw(ec, size_ec);
+                clear_error(ec);
+                return false;
+            }
+            const offset64_t position = failure ? 0 : offset(&failure);
+            if (failure)
+            {
+                set_error_or_throw(ec, failure);
                 return true; // no data can be read
             }
             clear_error(ec);
-            return std::cmp_greater_equal(m_off, end);
+            return std::cmp_greater_equal(position, end);
         }
 
         void sync(error_code_ptr ec)
@@ -189,24 +183,8 @@ namespace jio::detail
         }
 
     private:
-        static OVERLAPPED overlapped_at_(offset64_t off) noexcept
-        {
-            OVERLAPPED at{};
-            at.Offset = static_cast<DWORD>(static_cast<std::uint64_t>(off));
-            at.OffsetHigh = static_cast<DWORD>(static_cast<std::uint64_t>(off) >> 32);
-            return at;
-        }
-
-        /// @return how much of `wanted` one call transfers at the current offset
-        std::size_t transfer_count_(std::size_t wanted) const noexcept
-        {
-            const auto room = static_cast<size64_t>(std::numeric_limits<offset64_t>::max() - m_off);
-            return static_cast<std::size_t>(std::min<size64_t>({wanted, max_transfer, room}));
-        }
-
         HANDLE m_handle{INVALID_HANDLE_VALUE};
         error_code_ptr m_ec{nullptr};
-        offset64_t m_off;
     };
 
     /// Opens `file`; `close_ec` is what the returned device reports its close through, and it is
@@ -270,9 +248,8 @@ namespace jio::detail
         }
     }
 
-    /// Takes `handle` of the caller. The position it has is where the device starts, and a handle
-    /// that is not of a disk file (a pipe, a console) is refused. `close_ec` is cleared on
-    /// success; on any failure the handle is still the caller's.
+    /// Takes `handle` of the caller. A handle that is not of a disk file (a pipe, a console) is
+    /// refused. `close_ec` is cleared on success; on any failure the handle is still the caller's.
     /// @throws if the handle is refused and `adopt_ec` is null
     /// @return the device, or null if the handle is refused and `adopt_ec` is not null
     template <file_access Access>
@@ -291,8 +268,7 @@ namespace jio::detail
         LARGE_INTEGER position;
         if (!::SetFilePointerEx(handle, LARGE_INTEGER{}, &position, FILE_CURRENT))
             return fail(windows_code());
-        auto device = std::make_unique<file_stream<Access>>(
-            handle, close_ec, static_cast<offset64_t>(position.QuadPart));
+        auto device = std::make_unique<file_stream<Access>>(handle, close_ec);
         clear_error(close_ec);
         return device;
     }

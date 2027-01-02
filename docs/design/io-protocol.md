@@ -103,4 +103,4 @@ The views of `shift_device` and `sub_device` are the views of the wrapped device
 
 ## Not yet migrated
 
-Nothing of ape is left to migrate. Not yet written: a type erased device (like iref of nix), the buffering and multi thread adaptors (`buffer_dev`, `mt_reader`, `mt_multiplex_reader`), `copy`, and the file devices other than the POSIX streams (see [file devices](file-devices.md)).
+Nothing of ape is left to migrate. Not yet written: a type erased device (like iref of nix), the buffering and multi thread adaptors (`buffer_dev`, `mt_reader`, `mt_multiplex_reader`), `copy`, and the file maps and views (see [file devices](file-devices.md)).

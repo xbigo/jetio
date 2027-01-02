@@ -21,9 +21,9 @@ namespace jio::detail
             clear_error(ec);
             return {};
         }
-        SYSTEM_INFO system;
-        ::GetSystemInfo(&system);
-        const auto granularity = static_cast<offset64_t>(system.dwAllocationGranularity);
+        SYSTEM_INFO info;
+        ::GetSystemInfo(&info);
+        const auto granularity = static_cast<offset64_t>(info.dwAllocationGranularity);
         const offset64_t from = begin - begin % granularity;
         const auto before = static_cast<std::size_t>(begin - from);
         if (length > std::numeric_limits<std::size_t>::max() - before)
@@ -39,9 +39,9 @@ namespace jio::detail
             set_error_or_throw(ec, windows_code());
             return {};
         }
-        const auto offset = static_cast<std::uint64_t>(from);
+        const auto position = static_cast<std::uint64_t>(from);
         void *base = ::MapViewOfFile(section, writable ? FILE_MAP_WRITE : FILE_MAP_READ,
-                                     static_cast<DWORD>(offset >> 32), static_cast<DWORD>(offset),
+                                     static_cast<DWORD>(position >> 32), static_cast<DWORD>(position),
                                      before + length);
         const DWORD code = ::GetLastError();
         ::CloseHandle(section);

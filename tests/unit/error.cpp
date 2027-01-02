@@ -124,15 +124,14 @@ TEST_CASE("attempt composes with the operations of expected", "[error]")
     const auto odd_half = attempt(halve, 6).and_then([](int n) { return attempt(halve, n); });
     CHECK(odd_half.error() == std::errc::invalid_argument);
 
-    const auto recovered = attempt(halve, 5).or_else([](error_code) -> std::expected<int, error_code>
-                                                     { return -1; });
+    const auto recovered =
+        attempt(halve, 5).or_else([](error_code) -> std::expected<int, error_code> { return -1; });
     CHECK(recovered.value() == -1);
 }
 
 TEST_CASE("attempt calls the operations of a device", "[error]")
 {
-    memory_device<> device(
-        vector_buffer_represent{{std::byte{1}, std::byte{2}, std::byte{3}}, 0});
+    memory_device<> device(vector_buffer_represent{{std::byte{1}, std::byte{2}, std::byte{3}}, 0});
     CHECK(attempt(&memory_device<>::size, device).value() == 3);
 
     std::byte storage[2];

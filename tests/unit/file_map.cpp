@@ -81,9 +81,9 @@ TEST_CASE("file maps model the protocol", "[file_map][concepts]")
                   !read_map<file_wr_map> && !writer<file_wr_map>);
     static_assert(read_map<file_map> && write_map<file_map> && syncer<file_map> &&
                   truncater<file_map>);
-    static_assert(read_view<file_rd_view> && !write_view<file_rd_view> &&
-                  write_view<file_wr_view>);
-    static_assert(std::is_move_constructible_v<file_map> && !std::is_copy_constructible_v<file_map>);
+    static_assert(read_view<file_rd_view> && !write_view<file_rd_view> && write_view<file_wr_view>);
+    static_assert(std::is_move_constructible_v<file_map> &&
+                  !std::is_copy_constructible_v<file_map>);
 }
 
 TEST_CASE("a read view is the bytes of the range", "[file_map]")
@@ -138,7 +138,8 @@ TEST_CASE("a range that is empty gives an empty view, one beyond the file is an 
     CHECK(jio::address(jio::view_rd(nothing, {0, unknown_offset})).empty());
 }
 
-TEST_CASE("a write view changes the file, and makes it longer if its range ends beyond", "[file_map]")
+TEST_CASE("a write view changes the file, and makes it longer if its range ends beyond",
+          "[file_map]")
 {
     temp_file file;
     auto data = bytes(file_size);
@@ -181,8 +182,8 @@ TEST_CASE("a map of a new file grows it by the view", "[file_map]")
     CHECK(map.size() == 6);
     {
         const auto tail = jio::view_rd(map, {2, unknown_offset});
-        CHECK(same(jio::address(tail), std::vector{std::byte{'c'}, std::byte{'d'}, std::byte{'e'},
-                                                   std::byte{'f'}}));
+        CHECK(same(jio::address(tail),
+                   std::vector{std::byte{'c'}, std::byte{'d'}, std::byte{'e'}, std::byte{'f'}}));
     } // Windows refuses to truncate a file that is mapped
     CHECK(map.truncate(3) == 3);
     CHECK(jio::address(jio::view_rd(map, {0, unknown_offset})).size() == 3);

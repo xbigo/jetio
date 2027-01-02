@@ -22,10 +22,8 @@
 namespace jio::detail
 {
     JIO_INLINE mapping::mapping(mapping &&other) noexcept
-        : m_base(std::exchange(other.m_base, nullptr)),
-          m_length(std::exchange(other.m_length, 0)),
-          m_data(std::exchange(other.m_data, nullptr)),
-          m_size(std::exchange(other.m_size, 0))
+        : m_base(std::exchange(other.m_base, nullptr)), m_length(std::exchange(other.m_length, 0)),
+          m_data(std::exchange(other.m_data, nullptr)), m_size(std::exchange(other.m_size, 0))
     {
     }
     JIO_INLINE mapping &mapping::operator=(mapping &&other) noexcept
@@ -77,8 +75,7 @@ namespace jio::detail
                                          static_cast<std::size_t>(end - rng.begin), false, ec));
     }
 
-    template <typename File>
-    file_wr_view map_wr(File &file, offset64_range rng, error_code_ptr ec)
+    template <typename File> file_wr_view map_wr(File &file, offset64_range rng, error_code_ptr ec)
     {
         const size64_t total = file.size(ec);
         offset64_t end = 0;

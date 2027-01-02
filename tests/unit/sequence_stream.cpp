@@ -10,10 +10,11 @@
 #define NOMINMAX
 #include <windows.h>
 #else
-#include <csignal>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <unistd.h>
+
+#include <csignal>
 #endif
 
 using namespace jio;

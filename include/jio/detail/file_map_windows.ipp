@@ -13,8 +13,8 @@
 
 namespace jio::detail
 {
-    JIO_INLINE mapping mapping::map(native_handle_type handle, offset64_t begin,
-                                    std::size_t length, bool writable, error_code_ptr ec)
+    JIO_INLINE mapping mapping::map(native_handle_type handle, offset64_t begin, std::size_t length,
+                                    bool writable, error_code_ptr ec)
     {
         if (length == 0)
         {
@@ -41,8 +41,8 @@ namespace jio::detail
         }
         const auto position = static_cast<std::uint64_t>(from);
         void *base = ::MapViewOfFile(section, writable ? FILE_MAP_WRITE : FILE_MAP_READ,
-                                     static_cast<DWORD>(position >> 32), static_cast<DWORD>(position),
-                                     before + length);
+                                     static_cast<DWORD>(position >> 32),
+                                     static_cast<DWORD>(position), before + length);
         const DWORD code = ::GetLastError();
         ::CloseHandle(section);
         if (base == nullptr)

@@ -57,8 +57,8 @@ namespace jio
             [[nodiscard]] std::size_t size() const noexcept { return m_size; }
 
         private:
-            void *m_base{nullptr};    // what the system mapped: from a multiple of its granularity
-            std::size_t m_length{0};  // and its length
+            void *m_base{nullptr};   // what the system mapped: from a multiple of its granularity
+            std::size_t m_length{0}; // and its length
             std::byte *m_data{nullptr};
             std::size_t m_size{0};
         };

@@ -12,7 +12,8 @@ namespace
 
     jio::path make_path(std::string_view text)
     {
-        return jio::path(jio::string(text), jio::path_flags::none | jio::path_flags::merge_separators);
+        return jio::path(jio::string(text),
+                         jio::path_flags::none | jio::path_flags::merge_separators);
     }
 } // namespace
 
@@ -34,12 +35,13 @@ BENCHMARK(path_normalize)->Arg(0)->Arg(1);
 
 static void path_relative_to(benchmark::State &state)
 {
-    const jio::path p = state.range(0) == 0
-                            ? jio::path(jio::string("a/b/c"))
-                            : jio::path(jio::string("/usr/local/share/documents/projects/jetio/docs"));
-    const jio::path base = state.range(0) == 0
-                               ? jio::path(jio::string("a/x/y"))
-                               : jio::path(jio::string("/usr/local/lib/python/site-packages/numpy"));
+    const jio::path p =
+        state.range(0) == 0
+            ? jio::path(jio::string("a/b/c"))
+            : jio::path(jio::string("/usr/local/share/documents/projects/jetio/docs"));
+    const jio::path base =
+        state.range(0) == 0 ? jio::path(jio::string("a/x/y"))
+                            : jio::path(jio::string("/usr/local/lib/python/site-packages/numpy"));
     for (auto _ : state)
         benchmark::DoNotOptimize(p.relative_to(base));
 }

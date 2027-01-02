@@ -20,7 +20,8 @@
 namespace jio
 {
 
-    JIO_INLINE sequence_reader::sequence_reader(adopt_t, native_handle_type handle, error_code_ptr close_ec)
+    JIO_INLINE sequence_reader::sequence_reader(adopt_t, native_handle_type handle,
+                                                error_code_ptr close_ec)
         : m_impl(detail::adopt_sequence<detail::file_access::read>(handle, close_ec))
     {
     }
@@ -43,7 +44,8 @@ namespace jio
         return impl_().read(buf, ec);
     }
 
-    JIO_INLINE sequence_writer::sequence_writer(adopt_t, native_handle_type handle, error_code_ptr close_ec)
+    JIO_INLINE sequence_writer::sequence_writer(adopt_t, native_handle_type handle,
+                                                error_code_ptr close_ec)
         : m_impl(detail::adopt_sequence<detail::file_access::write>(handle, close_ec))
     {
     }
@@ -66,7 +68,8 @@ namespace jio
         return impl_().write(buf, ec);
     }
 
-    JIO_INLINE sequence_device::sequence_device(adopt_t, native_handle_type handle, error_code_ptr close_ec)
+    JIO_INLINE sequence_device::sequence_device(adopt_t, native_handle_type handle,
+                                                error_code_ptr close_ec)
         : m_impl(detail::adopt_sequence<detail::file_access::read_write>(handle, close_ec))
     {
     }

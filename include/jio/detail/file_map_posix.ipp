@@ -14,8 +14,8 @@
 
 namespace jio::detail
 {
-    JIO_INLINE mapping mapping::map(native_handle_type handle, offset64_t begin,
-                                    std::size_t length, bool writable, error_code_ptr ec)
+    JIO_INLINE mapping mapping::map(native_handle_type handle, offset64_t begin, std::size_t length,
+                                    bool writable, error_code_ptr ec)
     {
         if (length == 0)
         {

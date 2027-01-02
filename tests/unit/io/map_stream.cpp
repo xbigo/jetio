@@ -14,10 +14,10 @@ namespace
 {
     namespace fs = std::filesystem;
 
-    class temp_file
+    class temp_path
     {
     public:
-        temp_file()
+        temp_path()
         {
             static std::atomic<int> counter{0};
             static const unsigned run = std::random_device{}();
@@ -25,9 +25,9 @@ namespace
                        ("jetio-mapstream-" + std::to_string(run) + "-" + std::to_string(counter++));
             m_path = from_native(m_native.native());
         }
-        temp_file(const temp_file &) = delete;
-        temp_file &operator=(const temp_file &) = delete;
-        ~temp_file()
+        temp_path(const temp_path &) = delete;
+        temp_path &operator=(const temp_path &) = delete;
+        ~temp_path()
         {
             std::error_code ignored;
             fs::remove(m_native, ignored);
@@ -72,7 +72,7 @@ TEST_CASE("map adaptors provide what the protocol asks", "[map_stream][concepts]
 
 TEST_CASE("a reader over a map reads in parts and knows where the data ends", "[map_stream]")
 {
-    temp_file file;
+    temp_path file;
     const auto data = bytes(1000);
     {
         file_writer writer(file.get(), open_mode::empty);
@@ -101,7 +101,7 @@ TEST_CASE("a reader over a map reads in parts and knows where the data ends", "[
 
 TEST_CASE("a reader over a map is what copy reads as a stream", "[map_stream]")
 {
-    temp_file file;
+    temp_path file;
     const auto data = bytes(300'000);
     {
         file_writer writer(file.get(), open_mode::empty);
@@ -117,7 +117,7 @@ TEST_CASE("a reader over a map is what copy reads as a stream", "[map_stream]")
 
 TEST_CASE("a writer over a map writes at its offset and grows the file", "[map_stream]")
 {
-    temp_file file;
+    temp_path file;
     {
         file_wr_map map(file.get(), open_mode::create);
         map_writer writer(map);

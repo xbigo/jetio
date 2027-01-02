@@ -12,6 +12,7 @@
 #include <jio/io/memory.hpp>
 #include <jio/io/pseudo.hpp>
 #include <jio/io/sequence_stream.hpp>
+#include <jio/io/temp_file.hpp>
 #include <jio/iocore.hpp>
 #include <jio/offset.hpp>
 #include <jio/path/native.hpp>

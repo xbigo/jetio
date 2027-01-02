@@ -27,10 +27,10 @@ namespace
 
     /// A name in the temporary directory, unique to the process and the test; the file, if any,
     /// is removed with the object.
-    class temp_file
+    class temp_path
     {
     public:
-        temp_file()
+        temp_path()
         {
             static std::atomic<int> counter{0};
             static const unsigned run = std::random_device{}();
@@ -38,9 +38,9 @@ namespace
                        ("jetio-test-" + std::to_string(run) + "-" + std::to_string(counter++));
             m_path = from_native(m_native.native());
         }
-        temp_file(const temp_file &) = delete;
-        temp_file &operator=(const temp_file &) = delete;
-        ~temp_file()
+        temp_path(const temp_path &) = delete;
+        temp_path &operator=(const temp_path &) = delete;
+        ~temp_path()
         {
             std::error_code ignored;
             fs::remove(m_native, ignored);
@@ -84,7 +84,7 @@ TEST_CASE("file devices model the protocol", "[file_stream][concepts]")
 
 TEST_CASE("a writer makes the file and a reader reads it back", "[file_stream]")
 {
-    temp_file file;
+    temp_path file;
     const auto data = bytes(10);
     {
         file_writer writer(file.get(), open_mode::create_new);
@@ -112,7 +112,7 @@ TEST_CASE("a writer makes the file and a reader reads it back", "[file_stream]")
 
 TEST_CASE("seeking is free and the data follows the offset", "[file_stream]")
 {
-    temp_file file;
+    temp_path file;
     put(file.get(), bytes(10));
     file_reader reader(file.get());
 
@@ -139,7 +139,7 @@ TEST_CASE("seeking is free and the data follows the offset", "[file_stream]")
 
 TEST_CASE("devices on the same file keep their own offsets", "[file_stream]")
 {
-    temp_file file;
+    temp_path file;
     put(file.get(), bytes(10));
     file_reader a(file.get());
     file_reader b(file.get());
@@ -154,7 +154,7 @@ TEST_CASE("devices on the same file keep their own offsets", "[file_stream]")
 
 TEST_CASE("writing beyond the end grows the file with zeros", "[file_stream]")
 {
-    temp_file file;
+    temp_path file;
     file_device device(file.get(), open_mode::create);
     seek(device, 4);
     const auto data = bytes(2, 100);
@@ -170,7 +170,7 @@ TEST_CASE("writing beyond the end grows the file with zeros", "[file_stream]")
 
 TEST_CASE("an empty buffer is no work", "[file_stream]")
 {
-    temp_file file;
+    temp_path file;
     file_device device(file.get(), open_mode::create);
     CHECK(jio::write(device, const_buffer{}).empty());
     CHECK(jio::read(device, mutable_buffer{}).empty());
@@ -191,7 +191,7 @@ TEST_CASE("a device that is not a regular file has no known size", "[file_stream
 
 TEST_CASE("truncate sets the size and keeps the offset", "[file_stream]")
 {
-    temp_file file;
+    temp_path file;
     file_device device(file.get(), open_mode::empty);
     jio::write(device, bytes(10));
 
@@ -216,7 +216,7 @@ TEST_CASE("truncate sets the size and keeps the offset", "[file_stream]")
 
 TEST_CASE("open modes", "[file_stream]")
 {
-    temp_file file;
+    temp_path file;
 
     SECTION("existing needs the file")
     {
@@ -299,7 +299,7 @@ namespace
 
 TEST_CASE("the native handle is the handle of the file of the device", "[file_stream]")
 {
-    temp_file file;
+    temp_path file;
     file_device device(file.get(), open_mode::empty);
     jio::write(device, bytes(10));
     CHECK(size_by_system(device.native_handle()) == 10);
@@ -380,7 +380,7 @@ namespace
 
 TEST_CASE("a device takes the handle of the caller", "[file_stream]")
 {
-    temp_file file;
+    temp_path file;
     file_device origin(file.get(), open_mode::empty);
     jio::write(origin, bytes(10));
 
@@ -430,7 +430,7 @@ TEST_CASE("a handle that has no position is refused, and stays the caller's", "[
 
 TEST_CASE("a moved device is the same device", "[file_stream]")
 {
-    temp_file file;
+    temp_path file;
     file_device first(file.get(), open_mode::create);
     jio::write(first, bytes(3));
 
@@ -445,7 +445,7 @@ TEST_CASE("a moved device is the same device", "[file_stream]")
 
 TEST_CASE("a failed open is the error of the open", "[file_stream]")
 {
-    temp_file file;
+    temp_path file;
     const auto missing = file_device::make(file.get() / "no/such"_path, open_mode::existing);
     REQUIRE(!missing);
     CHECK(missing.error() == std::errc::no_such_file_or_directory);
@@ -466,7 +466,7 @@ TEST_CASE("a write that fails reports it and writes nothing", "[file_stream]")
 
 TEST_CASE("make gives the device, or the error of the open", "[file_stream]")
 {
-    temp_file file;
+    temp_path file;
     const auto missing = file_reader::make(file.get());
     REQUIRE(!missing);
     CHECK(missing.error() == std::errc::no_such_file_or_directory);
@@ -485,7 +485,7 @@ TEST_CASE("make gives the device, or the error of the open", "[file_stream]")
 
 TEST_CASE("close closes the handle and moves the device from", "[file_stream]")
 {
-    temp_file file;
+    temp_path file;
     file_device origin(file.get(), open_mode::empty);
     native_handle_type handle = duplicate(origin.native_handle());
     error_code ec = std::make_error_code(std::errc::io_error);
@@ -500,4 +500,47 @@ TEST_CASE("close closes the handle and moves the device from", "[file_stream]")
 
     file_reader reader(file.get());
     CHECK_NOTHROW(reader.close());
+}
+
+#include <filesystem>
+
+TEST_CASE("create_parent_dir makes the directories above a new file", "[file_stream]")
+{
+    temp_path base;
+    const path dir = base.get() / "a"_path / "b"_path;
+    const path file = dir / "f"_path;
+    CHECK_THROWS_AS(file_writer(file, open_mode::create), io_error);
+    CHECK(!std::filesystem::exists(std::filesystem::path(to_native(dir))));
+
+    {
+        file_writer writer(file, open_mode::create, open_flags::create_parent_dir);
+        CHECK(jio::write(writer, bytes(3)).empty());
+    }
+    CHECK(std::filesystem::exists(std::filesystem::path(to_native(file))));
+
+    // for a file that must exist there is nothing to make
+    CHECK(!file_device::make(base.get() / "x"_path / "f"_path, open_mode::existing,
+                             open_flags::create_parent_dir));
+    CHECK(!std::filesystem::exists(std::filesystem::path(to_native(base.get() / "x"_path))));
+    std::error_code ignored;
+    std::filesystem::remove_all(std::filesystem::path(to_native(base.get())), ignored);
+}
+
+TEST_CASE("remove_on_close removes the file at the close, or at the destruction", "[file_stream]")
+{
+    temp_path file;
+    const std::filesystem::path native(to_native(file.get()));
+    {
+        file_device device(file.get(), open_mode::create, open_flags::remove_on_close);
+        CHECK(std::filesystem::exists(native));
+        CHECK(jio::write(device, bytes(4)).empty());
+    }
+    CHECK(!std::filesystem::exists(native));
+
+    file_writer writer(file.get(), open_mode::create_new, open_flags::remove_on_close);
+    CHECK(std::filesystem::exists(native));
+    error_code ec;
+    writer.close(&ec);
+    CHECK(!ec);
+    CHECK(!std::filesystem::exists(native));
 }

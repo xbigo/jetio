@@ -40,10 +40,10 @@ namespace
     }
 
     /// A name in the temporary directory; the file, if any, is removed with the object.
-    class temp_file
+    class temp_path
     {
     public:
-        temp_file()
+        temp_path()
         {
             static std::atomic<int> counter{0};
             static const unsigned run = std::random_device{}();
@@ -51,9 +51,9 @@ namespace
                        ("jetio-copy-" + std::to_string(run) + "-" + std::to_string(counter++));
             m_path = from_native(m_native.native());
         }
-        temp_file(const temp_file &) = delete;
-        temp_file &operator=(const temp_file &) = delete;
-        ~temp_file()
+        temp_path(const temp_path &) = delete;
+        temp_path &operator=(const temp_path &) = delete;
+        ~temp_path()
         {
             std::error_code ignored;
             fs::remove(m_native, ignored);
@@ -179,13 +179,13 @@ TEST_CASE("copy reports the error of the source or of the destination, and what 
 
 namespace
 {
-    void store(const temp_file &file, const std::vector<std::byte> &data)
+    void store(const temp_path &file, const std::vector<std::byte> &data)
     {
         file_writer writer(file.get(), open_mode::empty);
         CHECK(write_all(writer, data).empty());
     }
 
-    std::vector<std::byte> load(const temp_file &file)
+    std::vector<std::byte> load(const temp_path &file)
     {
         file_reader reader(file.get());
         std::vector<std::byte> back(static_cast<std::size_t>(file_reader(file.get()).size()));
@@ -197,7 +197,7 @@ namespace
 TEST_CASE("copy from a map to a writer", "[algorithm][copy]")
 {
     static_assert(!reader<file_rd_map> && read_map<file_rd_map>);
-    temp_file file;
+    temp_path file;
     const auto data = bytes(2'500'000); // more than one part of 1 MiB
     store(file, data);
     file_rd_map source(file.get());
@@ -205,7 +205,7 @@ TEST_CASE("copy from a map to a writer", "[algorithm][copy]")
     CHECK(jio::copy(source, destination) == data.size());
     CHECK(data_of(destination) == data);
 
-    temp_file empty;
+    temp_path empty;
     store(empty, {});
     file_rd_map nothing(empty.get());
     CHECK(jio::copy(nothing, destination) == 0);
@@ -214,7 +214,7 @@ TEST_CASE("copy from a map to a writer", "[algorithm][copy]")
 TEST_CASE("copy from a reader to a map", "[algorithm][copy]")
 {
     static_assert(!writer<file_wr_map> && write_map<file_wr_map>);
-    temp_file file;
+    temp_path file;
     const auto data = bytes(50'000);
     auto source = device_of(data);
     file_wr_map destination(file.get(), open_mode::create);
@@ -226,7 +226,7 @@ TEST_CASE("copy from a reader to a map", "[algorithm][copy]")
 TEST_CASE("a copy into a map that is longer than the data cuts it back to what it was",
           "[algorithm][copy]")
 {
-    temp_file file;
+    temp_path file;
     store(file, bytes(100, 100));
     {
         file_wr_map destination(file.get(), open_mode::existing);
@@ -239,7 +239,7 @@ TEST_CASE("a copy into a map that is longer than the data cuts it back to what i
     CHECK(back[5] == std::byte{105});
 
     // a source of exactly a part does not make the destination longer by another
-    temp_file exact;
+    temp_path exact;
     auto whole = device_of(bytes(std::size_t{1} << 20));
     {
         file_wr_map destination(exact.get(), open_mode::create);
@@ -250,8 +250,8 @@ TEST_CASE("a copy into a map that is longer than the data cuts it back to what i
 
 TEST_CASE("copy from a map to a map", "[algorithm][copy]")
 {
-    temp_file from;
-    temp_file to;
+    temp_path from;
+    temp_path to;
     const auto data = bytes(2'300'000);
     store(from, data);
     file_rd_map source(from.get());

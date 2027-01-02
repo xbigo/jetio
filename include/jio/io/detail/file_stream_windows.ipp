@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <filesystem>
 #include <limits>
 #include <memory>
 #include <string>
@@ -197,13 +198,19 @@ namespace jio::detail
     /// @return the device, or null if the open failed and `open_ec` is not null
     template <file_access Access>
     std::unique_ptr<file_stream<Access>> open_stream(const path &file, open_mode mode,
-                                                     error_code_ptr open_ec)
+                                                     open_flags flags, error_code_ptr open_ec)
     {
         DWORD access = 0;
         if (Access != file_access::write)
             access |= GENERIC_READ;
         if (Access != file_access::read)
             access |= GENERIC_WRITE;
+        DWORD attributes = FILE_ATTRIBUTE_NORMAL;
+        if (has_flag(flags, open_flags::remove_on_close))
+        {
+            access |= DELETE; // the system removes the file when the last handle is closed
+            attributes |= FILE_FLAG_DELETE_ON_CLOSE;
+        }
         DWORD disposition = OPEN_EXISTING;
         switch (mode)
         {
@@ -234,9 +241,18 @@ namespace jio::detail
         const auto native = to_native(file, &native_ec);
         if (native_ec)
             return fail(native_ec);
+        if (has_flag(flags, open_flags::create_parent_dir) && mode != open_mode::existing)
+        {
+            const auto parent = std::filesystem::path(native).parent_path();
+            std::error_code dir_ec;
+            if (!parent.empty())
+                std::filesystem::create_directories(parent, dir_ec);
+            if (dir_ec)
+                return fail(dir_ec);
+        }
         const HANDLE handle = ::CreateFileW(native.c_str(), access,
                                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                            nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
+                                            nullptr, disposition, attributes, nullptr);
         if (handle == INVALID_HANDLE_VALUE)
             return fail(windows_code());
         try

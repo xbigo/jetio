@@ -54,6 +54,22 @@ namespace jio
         empty,      ///< an existing file is emptied, a missing one is created
     };
 
+    /// What else opening a file does, to be combined with `|`.
+    enum class open_flags : unsigned
+    {
+        none = 0,
+        create_parent_dir = 1, ///< the directories above the file are made if they are missing
+        remove_on_close = 2,   ///< the file is removed when the device is closed or destroyed
+    };
+    constexpr open_flags operator|(open_flags a, open_flags b) noexcept
+    {
+        return static_cast<open_flags>(static_cast<unsigned>(a) | static_cast<unsigned>(b));
+    }
+    constexpr bool has_flag(open_flags flags, open_flags flag) noexcept
+    {
+        return (static_cast<unsigned>(flags) & static_cast<unsigned>(flag)) != 0;
+    }
+
     namespace detail
     {
         template <file_access> class file_stream;
@@ -106,10 +122,10 @@ namespace jio
     public:
         /// @pre file.is_normalized() (critical)
         /// @throws if the file cannot be opened
-        explicit file_writer(const path &file, open_mode mode);
+        explicit file_writer(const path &file, open_mode mode, open_flags flags = open_flags::none);
         /// The same, giving the error instead of throwing it.
-        [[nodiscard]] static std::expected<file_writer, error_code> make(const path &file,
-                                                                         open_mode mode);
+        [[nodiscard]] static std::expected<file_writer, error_code> make(
+            const path &file, open_mode mode, open_flags flags = open_flags::none);
         /// Takes the open file `handle`, see the head of this file.
         /// @pre handle is valid (critical)
         /// @throws if the handle is not of a file that has a position
@@ -150,10 +166,10 @@ namespace jio
     public:
         /// @pre file.is_normalized() (critical)
         /// @throws if the file cannot be opened
-        explicit file_device(const path &file, open_mode mode);
+        explicit file_device(const path &file, open_mode mode, open_flags flags = open_flags::none);
         /// The same, giving the error instead of throwing it.
-        [[nodiscard]] static std::expected<file_device, error_code> make(const path &file,
-                                                                         open_mode mode);
+        [[nodiscard]] static std::expected<file_device, error_code> make(
+            const path &file, open_mode mode, open_flags flags = open_flags::none);
         /// Takes the open file `handle`, see the head of this file.
         /// @pre handle is valid (critical)
         /// @throws if the handle is not of a file that has a position

@@ -17,10 +17,10 @@ namespace
 
     /// A name in the temporary directory, unique to the process and the test; the file, if any,
     /// is removed with the object.
-    class temp_file
+    class temp_path
     {
     public:
-        temp_file()
+        temp_path()
         {
             static std::atomic<int> counter{0};
             static const unsigned run = std::random_device{}();
@@ -28,9 +28,9 @@ namespace
                        ("jetio-map-" + std::to_string(run) + "-" + std::to_string(counter++));
             m_path = from_native(m_native.native());
         }
-        temp_file(const temp_file &) = delete;
-        temp_file &operator=(const temp_file &) = delete;
-        ~temp_file()
+        temp_path(const temp_path &) = delete;
+        temp_path &operator=(const temp_path &) = delete;
+        ~temp_path()
         {
             std::error_code ignored;
             fs::remove(m_native, ignored);
@@ -88,7 +88,7 @@ TEST_CASE("file maps model the protocol", "[file_map][concepts]")
 
 TEST_CASE("a read view is the bytes of the range", "[file_map]")
 {
-    temp_file file;
+    temp_path file;
     const auto data = bytes(file_size);
     put(file.get(), data);
     file_rd_map map(file.get());
@@ -115,7 +115,7 @@ TEST_CASE("a read view is the bytes of the range", "[file_map]")
 TEST_CASE("a range that is empty gives an empty view, one beyond the file is an error",
           "[file_map]")
 {
-    temp_file file;
+    temp_path file;
     put(file.get(), bytes(100));
     file_rd_map map(file.get());
 
@@ -132,7 +132,7 @@ TEST_CASE("a range that is empty gives an empty view, one beyond the file is an 
     CHECK(jio::address(jio::view_rd(map, {1, 2}, &ec)).size() == 1);
     CHECK(!ec); // cleared
 
-    temp_file none;
+    temp_path none;
     put(none.get(), {});
     file_rd_map nothing(none.get());
     CHECK(jio::address(jio::view_rd(nothing, {0, unknown_offset})).empty());
@@ -141,7 +141,7 @@ TEST_CASE("a range that is empty gives an empty view, one beyond the file is an 
 TEST_CASE("a write view changes the file, and makes it longer if its range ends beyond",
           "[file_map]")
 {
-    temp_file file;
+    temp_path file;
     auto data = bytes(file_size);
     put(file.get(), data);
     {
@@ -172,7 +172,7 @@ TEST_CASE("a write view changes the file, and makes it longer if its range ends 
 
 TEST_CASE("a map of a new file grows it by the view", "[file_map]")
 {
-    temp_file file;
+    temp_path file;
     file_map map(file.get(), open_mode::create_new);
     CHECK(map.size() == 0);
     {
@@ -191,7 +191,7 @@ TEST_CASE("a map of a new file grows it by the view", "[file_map]")
 
 TEST_CASE("a write view of an unknown end is the end of the file", "[file_map]")
 {
-    temp_file file;
+    temp_path file;
     put(file.get(), bytes(300));
     file_map map(file.get(), open_mode::existing);
     CHECK(jio::address(jio::view_wr(map, {100, unknown_offset})).size() == 200);
@@ -203,7 +203,7 @@ TEST_CASE("a write view of an unknown end is the end of the file", "[file_map]")
 
 TEST_CASE("a map that cannot be opened, and a moved map", "[file_map]")
 {
-    temp_file file;
+    temp_path file;
     const auto missing = file_rd_map::make(file.get());
     REQUIRE(!missing);
     CHECK(missing.error() == std::errc::no_such_file_or_directory);
@@ -219,7 +219,7 @@ TEST_CASE("a map that cannot be opened, and a moved map", "[file_map]")
 
 TEST_CASE("a view that was moved from is empty", "[file_map]")
 {
-    temp_file file;
+    temp_path file;
     put(file.get(), bytes(10));
     file_rd_map map(file.get());
     auto view = jio::view_rd(map, {0, unknown_offset});
@@ -231,7 +231,7 @@ TEST_CASE("a view that was moved from is empty", "[file_map]")
 
 TEST_CASE("a map closes its file, and the views made before stay valid", "[file_map]")
 {
-    temp_file file;
+    temp_path file;
     {
         file_writer writer(file.get(), open_mode::empty);
         jio::write(writer, bytes(100));

@@ -160,9 +160,9 @@ namespace jio
     public:
         /// @pre file.is_normalized() (critical)
         /// @throws if the file cannot be opened
-        explicit file_wr_map(const path &file, open_mode mode);
-        [[nodiscard]] static std::expected<file_wr_map, error_code> make(const path &file,
-                                                                         open_mode mode);
+        explicit file_wr_map(const path &file, open_mode mode, open_flags flags = open_flags::none);
+        [[nodiscard]] static std::expected<file_wr_map, error_code> make(
+            const path &file, open_mode mode, open_flags flags = open_flags::none);
         /// Takes the open file `handle`, see file_stream.hpp: it is open for reading and writing.
         /// @throws if the handle is not of a file that has a position
         explicit file_wr_map(adopt_t, native_handle_type handle);
@@ -195,9 +195,9 @@ namespace jio
     public:
         /// @pre file.is_normalized() (critical)
         /// @throws if the file cannot be opened
-        explicit file_map(const path &file, open_mode mode);
-        [[nodiscard]] static std::expected<file_map, error_code> make(const path &file,
-                                                                      open_mode mode);
+        explicit file_map(const path &file, open_mode mode, open_flags flags = open_flags::none);
+        [[nodiscard]] static std::expected<file_map, error_code> make(
+            const path &file, open_mode mode, open_flags flags = open_flags::none);
         /// Takes the open file `handle`, see file_stream.hpp: it is open for reading and writing.
         /// @throws if the handle is not of a file that has a position
         explicit file_map(adopt_t, native_handle_type handle);

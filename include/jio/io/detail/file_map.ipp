@@ -127,15 +127,19 @@ namespace jio
 
     // file_wr_map
 
-    JIO_INLINE file_wr_map::file_wr_map(const path &file, open_mode mode) : m_file(file, mode) {}
+    JIO_INLINE file_wr_map::file_wr_map(const path &file, open_mode mode, open_flags flags)
+        : m_file(file, mode, flags)
+    {
+    }
     JIO_INLINE file_wr_map::file_wr_map(adopt_t, native_handle_type handle) : m_file(adopt, handle)
     {
     }
     JIO_INLINE file_wr_map::file_wr_map(file_device file) noexcept : m_file(std::move(file)) {}
     JIO_INLINE std::expected<file_wr_map, error_code> file_wr_map::make(const path &file,
-                                                                        open_mode mode)
+                                                                        open_mode mode,
+                                                                        open_flags flags)
     {
-        auto opened = file_device::make(file, mode);
+        auto opened = file_device::make(file, mode, flags);
         if (!opened)
             return std::unexpected(opened.error());
         return file_wr_map(std::move(*opened));
@@ -171,12 +175,16 @@ namespace jio
 
     // file_map
 
-    JIO_INLINE file_map::file_map(const path &file, open_mode mode) : m_file(file, mode) {}
+    JIO_INLINE file_map::file_map(const path &file, open_mode mode, open_flags flags)
+        : m_file(file, mode, flags)
+    {
+    }
     JIO_INLINE file_map::file_map(adopt_t, native_handle_type handle) : m_file(adopt, handle) {}
     JIO_INLINE file_map::file_map(file_device file) noexcept : m_file(std::move(file)) {}
-    JIO_INLINE std::expected<file_map, error_code> file_map::make(const path &file, open_mode mode)
+    JIO_INLINE std::expected<file_map, error_code> file_map::make(const path &file, open_mode mode,
+                                                                  open_flags flags)
     {
-        auto opened = file_device::make(file, mode);
+        auto opened = file_device::make(file, mode, flags);
         if (!opened)
             return std::unexpected(opened.error());
         return file_map(std::move(*opened));

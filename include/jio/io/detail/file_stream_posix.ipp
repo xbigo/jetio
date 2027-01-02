@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <filesystem>
 #include <limits>
 #include <memory>
 #include <string>
@@ -31,8 +32,12 @@ namespace jio::detail
         static constexpr bool readable = Access != file_access::write;
         static constexpr bool writable = Access != file_access::read;
 
-        /// Takes the open file `fd`. The destructor reports through `ec`, which may be null.
-        explicit file_stream(int fd) noexcept : m_fd(fd) {}
+        /// Takes the open file `fd`, and removes the file `remove` (the native path) when it is
+        /// closed, if it is not empty.
+        explicit file_stream(int fd, std::string remove = {}) noexcept
+            : m_fd(fd), m_remove(std::move(remove))
+        {
+        }
         file_stream(const file_stream &) = delete;
         file_stream &operator=(const file_stream &) = delete;
 
@@ -45,12 +50,19 @@ namespace jio::detail
             }
         }
 
-        /// Closes the handle, and reports in `ec`. Nothing is left to close afterwards.
+        /// Closes the handle, removes the file if that was asked, and reports the first failure
+        /// in `ec`. Nothing is left to close or to remove afterwards.
         void close(error_code_ptr ec)
         {
             const auto h = std::exchange(m_fd, -1);
+            const std::string remove = std::exchange(m_remove, {});
+            error_code failure;
             if (::close(h) == -1)
-                set_error_or_throw(ec, errno_code());
+                failure = errno_code();
+            if (!remove.empty() && ::unlink(remove.c_str()) == -1 && !failure)
+                failure = errno_code();
+            if (failure)
+                set_error_or_throw(ec, failure);
             else
                 clear_error(ec);
         }
@@ -188,6 +200,7 @@ namespace jio::detail
 
     private:
         int m_fd{-1};
+        std::string m_remove;
     };
 
     /// Opens `file`.
@@ -195,19 +208,19 @@ namespace jio::detail
     /// @return the device, or null if the open failed and `open_ec` is not null
     template <file_access Access>
     std::unique_ptr<file_stream<Access>> open_stream(const path &file, open_mode mode,
-                                                     error_code_ptr open_ec)
+                                                     open_flags flags, error_code_ptr open_ec)
     {
-        int flags = O_CLOEXEC;
+        int oflags = O_CLOEXEC;
         switch (Access)
         {
         case file_access::read:
-            flags |= O_RDONLY;
+            oflags |= O_RDONLY;
             break;
         case file_access::write:
-            flags |= O_WRONLY;
+            oflags |= O_WRONLY;
             break;
         case file_access::read_write:
-            flags |= O_RDWR;
+            oflags |= O_RDWR;
             break;
         }
         switch (mode)
@@ -215,18 +228,34 @@ namespace jio::detail
         case open_mode::existing:
             break;
         case open_mode::create:
-            flags |= O_CREAT;
+            oflags |= O_CREAT;
             break;
         case open_mode::create_new:
-            flags |= O_CREAT | O_EXCL;
+            oflags |= O_CREAT | O_EXCL;
             break;
         case open_mode::empty:
-            flags |= O_CREAT | O_TRUNC;
+            oflags |= O_CREAT | O_TRUNC;
             break;
         }
 
         const std::string native = to_native(file);
-        const int fd = retry_on_eintr([&] { return ::open(native.c_str(), flags, 0666); });
+        if (has_flag(flags, open_flags::create_parent_dir) && mode != open_mode::existing)
+        {
+            const auto parent = std::filesystem::path(native).parent_path();
+            std::error_code dir_ec;
+            if (!parent.empty())
+                std::filesystem::create_directories(parent, dir_ec);
+            if (dir_ec)
+            {
+                set_error_or_throw<io_error>(open_ec, dir_ec,
+                                             open_ec
+                                                 ? std::string()
+                                                 : "cannot make the directory of " +
+                                                       std::string(std::string_view(file.str())));
+                return nullptr;
+            }
+        }
+        const int fd = retry_on_eintr([&] { return ::open(native.c_str(), oflags, 0666); });
         if (fd == -1)
         {
             // the path is in the message of the exception only: the caller of `make` has it
@@ -238,7 +267,8 @@ namespace jio::detail
         }
         try
         {
-            return std::make_unique<file_stream<Access>>(fd);
+            return std::make_unique<file_stream<Access>>(
+                fd, has_flag(flags, open_flags::remove_on_close) ? native : std::string());
         }
         catch (...)
         {

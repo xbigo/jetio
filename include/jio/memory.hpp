@@ -117,7 +117,7 @@ namespace jio
     template <typename Rep>
     concept truncatable_represent =
         write_represent<Rep> && requires(std::remove_cvref_t<Rep> &rep, std::size_t new_size) {
-            detail::represent_data(rep).resize(new_size);
+            detail::represent_data(rep).resize(new_size, {});
         };
 
     struct const_buffer_represent
@@ -414,7 +414,8 @@ namespace jio
         {
             try
             {
-                detail::represent_data(m_rep).resize(new_size);
+                // {} for GCC 15, which warns falsely (-Warray-bounds) about vector::resize(n)
+                detail::represent_data(m_rep).resize(new_size, {});
             }
             catch (const std::bad_alloc &)
             {

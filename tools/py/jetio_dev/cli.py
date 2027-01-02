@@ -29,10 +29,16 @@ REQUIREMENTS = ROOT / "tools" / "py" / "requirements.txt"
 # The name of the image without the tag. A name with a registry in it (CI uses ghcr.io/...) is pulled
 # before it is built.
 IMAGE_REPO = os.environ.get("JETIO_IMAGE_REPO", "jetio-dev")
+# The environment of the *-wine presets: MSVC under Wine. Its name never has a registry, as the
+# image must not be distributed.
+WINE_IMAGE_FILES = ("tools/docker/msvc-wine.Dockerfile", "tools/docker/msvc-wine-entry.sh",
+                    "tools/docker/msvc-wine-run.sh")
+WINE_IMAGE_REPO = "jetio-msvc-wine"
 # The compiler cache of the container lives in the checkout, which the container sees anyway.
 CCACHE_MAXSIZE = "500M"
 
 use_docker = False
+use_wine = False
 
 
 def default_preset() -> str:
@@ -44,9 +50,9 @@ def default_preset() -> str:
 
 def image_name() -> str:
     digest = hashlib.sha256()
-    for name in IMAGE_FILES:
+    for name in WINE_IMAGE_FILES if use_wine else IMAGE_FILES:
         digest.update((ROOT / name).read_bytes())
-    return f"{IMAGE_REPO}:{digest.hexdigest()[:12]}"
+    return f"{WINE_IMAGE_REPO if use_wine else IMAGE_REPO}:{digest.hexdigest()[:12]}"
 
 
 def ensure_image() -> str:
@@ -60,7 +66,17 @@ def ensure_image() -> str:
         print("+", " ".join(pull), flush=True)
         exists = subprocess.run(pull, capture_output=True, check=False).returncode == 0
     if not exists:
-        build = ("docker", "build", "-t", image, "-f", "tools/docker/Dockerfile", "tools")
+        dockerfile, *options = ("tools/docker/Dockerfile",)
+        if use_wine:
+            if os.environ.get("JETIO_MSVC_ACCEPT_LICENSE") != "yes":
+                raise SystemExit(
+                    "making the MSVC image downloads MSVC and the Windows SDK; read the license "
+                    "(https://go.microsoft.com/fwlink/?LinkId=2086102) and set "
+                    "JETIO_MSVC_ACCEPT_LICENSE=yes to accept it"
+                )
+            dockerfile = WINE_IMAGE_FILES[0]
+            options = ["--build-arg", "MSVC_ACCEPT_LICENSE=yes"]
+        build = ("docker", "build", "-t", image, *options, "-f", dockerfile, "tools")
         print("+", " ".join(build), flush=True)
         if subprocess.run(build, cwd=ROOT, check=False).returncode:
             raise SystemExit("building the Docker image failed")
@@ -72,16 +88,20 @@ def in_docker(cmd: tuple[str | Path, ...], cwd: Path = ROOT) -> tuple[str | Path
     if shutil.which("docker") is None:
         raise SystemExit("docker not found; install it, or build without it (--no-docker)")
     tty = ("-t",) if sys.stdin.isatty() and sys.stdout.isatty() else ()
+    # ccache is not set up for cl under Wine
+    ccache = () if use_wine else (
+        "-e", "CMAKE_CXX_COMPILER_LAUNCHER=ccache",
+        "-e", f"CCACHE_DIR={ROOT / 'build' / 'ccache'}",
+        "-e", f"CCACHE_BASEDIR={ROOT}",
+        "-e", f"CCACHE_MAXSIZE={CCACHE_MAXSIZE}",
+    )
     return (
         "docker", "run", "--rm", "-i", *tty,
         "--user", f"{os.getuid()}:{os.getgid()}",
         "--security-opt", f"seccomp={SECCOMP_PROFILE}",
         "-e", "HOME=/tmp",
         "-e", f"JETIO_BUILD_ENV={DOCKER_BUILD_ENV}",
-        "-e", "CMAKE_CXX_COMPILER_LAUNCHER=ccache",
-        "-e", f"CCACHE_DIR={ROOT / 'build' / 'ccache'}",
-        "-e", f"CCACHE_BASEDIR={ROOT}",
-        "-e", f"CCACHE_MAXSIZE={CCACHE_MAXSIZE}",
+        *ccache,
         "-v", f"{ROOT}:{ROOT}",
         "-w", str(cwd),
         ensure_image(),
@@ -260,7 +280,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    global use_docker
+    global use_docker, use_wine
     args = build_parser().parse_args(argv)
     use_docker = (
         platform.system().lower() == "linux"
@@ -269,4 +289,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     if hasattr(args, "preset") and args.preset is None:
         args.preset = default_preset()
+    use_wine = getattr(args, "preset", "") is not None and getattr(args, "preset", "").endswith("-wine")
+    if use_wine and not use_docker:
+        raise SystemExit("the -wine presets need the Docker image")
     return args.func(args)

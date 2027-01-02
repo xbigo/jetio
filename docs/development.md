@@ -25,6 +25,19 @@ The container runs with the default seccomp profile of Docker plus one rule, `pe
 
 The modules that the tools need are listed in `tools/py/requirements.txt`, for the container and for the host. They are not part of the image: `tools/jetio-dev` installs them with pip into `build/docker/venv` (`build/venv` on the host) the first time that a command needs them (`bench-compare`), which needs network access, and installs them again when the file or the Python changes. So a change of a module does not change the image.
 
+### Windows under Wine
+
+The presets `windows-x64-msvc-debug-wine` and `windows-x64-msvc-release-wine` build with MSVC and run the tests under Wine, in a second image (`tools/docker/msvc-wine.Dockerfile`, set up by [msvc-wine](https://github.com/mstorsjo/msvc-wine)), with the toolset and SDK of the Windows runners of CI. No virtual machine is needed. The first use downloads MSVC and the Windows SDK and makes an image of about 6 GB, and needs the license to be accepted:
+
+```sh
+export JETIO_MSVC_ACCEPT_LICENSE=yes   # after reading https://go.microsoft.com/fwlink/?LinkId=2086102
+tools/jetio-dev configure -p windows-x64-msvc-debug-wine
+tools/jetio-dev build -p windows-x64-msvc-debug-wine
+tools/jetio-dev test -p windows-x64-msvc-debug-wine
+```
+
+MSVC and the SDK are not redistributable, so the image stays on the machine that made it. Wine is not Windows: the Windows jobs of CI stay the reference for the behaviour of the Win32 calls.
+
 ## Presets
 
 | Preset | Purpose |

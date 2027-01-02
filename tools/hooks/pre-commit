@@ -1,0 +1,8 @@
+#!/bin/sh
+# Rejects a commit with C++ files if clang-format would change a file.
+# Enable once per clone: git config core.hooksPath tools/hooks
+git diff --cached --quiet --diff-filter=ACMR -- \
+    '*.hpp' '*.ipp' '*.cpp' '*.h' '*.cc' '*.ixx' '*.cppm' && exit 0
+"$(git rev-parse --show-toplevel)/tools/jetio-dev" format --check && exit 0
+echo "pre-commit: fix with tools/jetio-dev format, then add the changes" >&2
+exit 1

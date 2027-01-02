@@ -90,19 +90,19 @@ TEST_CASE("write_all stops at an error and gives what is left", "[algorithm]")
 
 TEST_CASE("copy from a reader to a writer", "[algorithm][copy]")
 {
-    // counting_device has no views: the data goes through the scratch buffer
+    // stream_only has no views: the data goes through the scratch buffer
     const auto data = bytes(100'000);
     auto from = device_of(data);
     auto to = device_of({});
-    counting_device source(from);
-    counting_device destination(to);
+    stream_only source(from);
+    stream_only destination(to);
     static_assert(!read_map<decltype(source)> && !write_map<decltype(destination)>);
     CHECK(jio::copy(source, destination) == data.size());
     CHECK(data_of(to) == data);
-    CHECK(destination.offset() == 100'000);
+    CHECK(to.offset() == 100'000);
 
     auto none = device_of({});
-    counting_device empty(none);
+    stream_only empty(none);
     CHECK(jio::copy(empty, destination) == 0);
 }
 
@@ -147,8 +147,8 @@ TEST_CASE("copy goes on over short reads and short writes", "[algorithm][copy]")
     const auto data = bytes(50);
     bad_device bad_source(bad::at_most(3), data);
     bad_device bad_destination(bad::at_most(2));
-    counting_device source(bad_source);
-    counting_device destination(bad_destination);
+    stream_only source(bad_source);
+    stream_only destination(bad_destination);
     CHECK(jio::copy(source, destination) == 50);
     CHECK(data_of(bad_destination.memory()) == data);
 }
@@ -159,21 +159,21 @@ TEST_CASE("copy reports the error of the source or of the destination, and what 
     error_code ec;
     {
         bad_device bad_source(bad::after_bytes(5), bytes(20));
-        counting_device source(bad_source);
+        stream_only source(bad_source);
         auto to = device_of({});
-        counting_device destination(to);
+        stream_only destination(to);
         CHECK(jio::copy(source, destination, &ec) == 5);
         CHECK(ec == std::errc::io_error);
         CHECK(data_of(to) == bytes(5));
     }
     auto from = device_of(bytes(20));
-    counting_device source(from);
+    stream_only source(from);
     bad_device bad_destination(bad::after_bytes(8));
-    counting_device destination(bad_destination);
+    stream_only destination(bad_destination);
     CHECK(jio::copy(source, destination, &ec) == 8);
     CHECK(ec == std::errc::io_error);
     from.seek(0);
-    counting_device again(from);
+    stream_only again(from);
     CHECK_THROWS_AS(jio::copy(again, destination), io_error);
 }
 

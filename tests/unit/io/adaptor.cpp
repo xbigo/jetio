@@ -338,10 +338,10 @@ TEST_CASE("a window over a shorter device reads less", "[adaptor][sub]")
 namespace
 {
     /// Reads, and has nothing else: no offset, no way forward.
-    class stream_only
+    class stream_source
     {
     public:
-        explicit stream_only(std::size_t n) : m_device(device_of(n)) {}
+        explicit stream_source(std::size_t n) : m_device(device_of(n)) {}
         mutable_buffer read(mutable_buffer buf, error_code_ptr ec = nullptr)
         {
             return m_device.read(buf, ec);
@@ -400,13 +400,13 @@ TEST_CASE("a window is at its end where a shorter device ends", "[adaptor][sub]"
 
 TEST_CASE("counting gives the offset and the way forward to a stream", "[adaptor][counting]")
 {
-    static_assert(!sequence<stream_only>);
-    static_assert(sequence<counting_device<stream_only>> &&
-                  forward_access<counting_device<stream_only>> &&
-                  reader<counting_device<stream_only>> && !writer<counting_device<stream_only>> &&
-                  !random_access<counting_device<stream_only>>);
+    static_assert(!sequence<stream_source>);
+    static_assert(
+        sequence<counting_device<stream_source>> &&
+        forward_access<counting_device<stream_source>> && reader<counting_device<stream_source>> &&
+        !writer<counting_device<stream_source>> && !random_access<counting_device<stream_source>>);
 
-    stream_only stream(20);
+    stream_source stream(20);
     counting_device counted(stream);
     CHECK(counted.offset() == 0);
     CHECK(read_n(counted, 3) == bytes(3));
@@ -422,7 +422,7 @@ TEST_CASE("counting gives the offset and the way forward to a stream", "[adaptor
 
 TEST_CASE("a shifted stream hides its header", "[adaptor][counting]")
 {
-    stream_only stream(20);
+    stream_source stream(20);
     counting_device counted(stream);
     shift_device shifted(counted, 4);
     CHECK(read_n(shifted, 3) == bytes(3, 4));
@@ -478,4 +478,44 @@ TEST_CASE("a limited writer writes so much and then reports that it is full", "[
     CHECK(ec == std::errc::no_space_on_device);
     CHECK(jio::write(limited, const_buffer{}, &ec).empty());
     CHECK(!ec);
+}
+
+TEST_CASE("stream_only hides the views and keeps the rest", "[adaptor][stream_only]")
+{
+    using wrapped = stream_only<memory_device<>>;
+    static_assert(read_map<memory_device<>> && write_map<memory_device<>>);
+    static_assert(!read_map<wrapped> && !write_map<wrapped>);
+    static_assert(reader<wrapped> && writer<wrapped> && random_access<wrapped> &&
+                  forward_access<wrapped> && sizer<wrapped> && is_eofer<wrapped> &&
+                  truncater<wrapped> && closable<wrapped>);
+    static_assert(!random_access<stream_only<stream_source>>);
+
+    auto device = device_of(10);
+    wrapped stream(device);
+    CHECK(read_n(stream, 4) == bytes(4));
+    CHECK(stream.offset() == 4);
+    CHECK(stream.seek(8) == 8);
+    CHECK(stream.size() == 10);
+    CHECK(!stream.is_eof());
+}
+
+TEST_CASE("counting passes a truncation, and a limit shows the offset",
+          "[adaptor][counting][limit]")
+{
+    auto device = device_of(10);
+    counting_device counted(device);
+    CHECK(read_n(counted, 3).size() == 3);
+    CHECK(counted.truncate(5) == 5);
+    CHECK(device.size() == 5);
+    CHECK(counted.offset() == 3);
+
+    limit_reader limited(device, 2);
+    CHECK(limited.offset() == 3); // where the device is
+    CHECK(read_n(limited, 5).size() == 2);
+    CHECK(limited.offset() == 5);
+    static_assert(sequence<limit_reader<memory_device<>>> &&
+                  !random_access<limit_reader<memory_device<>>>);
+
+    limit_writer writing(device, 4);
+    CHECK(writing.offset() == 5);
 }

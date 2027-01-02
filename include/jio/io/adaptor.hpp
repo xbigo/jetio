@@ -11,6 +11,7 @@
 //   counting_device   counts what goes through a device that has no offset, and so gives it one
 //   limit_reader      reads at most a number of bytes
 //   limit_writer      writes at most a number of bytes
+//   stream_only       hides the views of a device, so that it is used as a stream
 //   (buffered_reader and buffered_writer, which keep a buffer, are in buffered.hpp)
 
 #include <jio/iocore.hpp>
@@ -629,6 +630,13 @@ namespace jio
             jio::sync(m_device, ec);
         }
 
+        /// The offset does not change.
+        size64_t truncate(size64_t new_size, error_code_ptr ec = nullptr)
+            requires truncater<Device &>
+        {
+            return jio::truncate(m_device, new_size, ec);
+        }
+
     private:
         void advance_(std::size_t n) noexcept
         {
@@ -659,6 +667,13 @@ namespace jio
         const Device &underlying() const noexcept { return m_device; }
         /// @return how many bytes may still be read
         size64_t remaining() const noexcept { return m_left; }
+
+        /// The offset of the wrapped device; there is no seek, which would break the count.
+        offset64_t offset(error_code_ptr ec = nullptr) const
+            requires sequence<Device &>
+        {
+            return jio::offset(m_device, ec);
+        }
 
         mutable_buffer read(mutable_buffer buf, error_code_ptr ec = nullptr)
         {
@@ -709,6 +724,13 @@ namespace jio
         /// @return how many bytes may still be written
         size64_t remaining() const noexcept { return m_left; }
 
+        /// The offset of the wrapped device; there is no seek, which would break the count.
+        offset64_t offset(error_code_ptr ec = nullptr) const
+            requires sequence<Device &>
+        {
+            return jio::offset(m_device, ec);
+        }
+
         const_buffer write(const_buffer buf, error_code_ptr ec = nullptr)
         {
             const auto count = static_cast<std::size_t>(std::min<size64_t>(buf.size(), m_left));
@@ -737,5 +759,71 @@ namespace jio
     private:
         Device &m_device;
         size64_t m_left;
+    };
+
+    /// Hides the views of a device, and keeps the rest: what is a stream and a map at once (a
+    /// memory device, a file device) is used as a stream by `copy`, which prefers the views.
+    /// Provides what the wrapped device provides, but [ read_map, write_map ].
+    template <typename Device>
+        requires reader<Device &> || writer<Device &>
+    class stream_only
+    {
+    public:
+        explicit stream_only(Device &device) noexcept : m_device(device) {}
+
+        /// Nothing to do on destruction: does nothing, and the object stays usable.
+        void close(error_code_ptr ec = nullptr) noexcept { clear_error(ec); }
+
+        Device &underlying() noexcept { return m_device; }
+        const Device &underlying() const noexcept { return m_device; }
+
+        mutable_buffer read(mutable_buffer buf, error_code_ptr ec = nullptr)
+            requires reader<Device &>
+        {
+            return jio::read(m_device, buf, ec);
+        }
+        const_buffer write(const_buffer buf, error_code_ptr ec = nullptr)
+            requires writer<Device &>
+        {
+            return jio::write(m_device, buf, ec);
+        }
+        offset64_t offset(error_code_ptr ec = nullptr) const
+            requires sequence<Device &>
+        {
+            return jio::offset(m_device, ec);
+        }
+        offset64_t seek(offset64_t off, error_code_ptr ec = nullptr)
+            requires random_access<Device &>
+        {
+            return jio::seek(m_device, off, ec);
+        }
+        offset64_t seek_forward(offset64_t off, error_code_ptr ec = nullptr)
+            requires forward_access<Device &>
+        {
+            return jio::seek_forward(m_device, off, ec);
+        }
+        bool is_eof(error_code_ptr ec = nullptr)
+            requires is_eofer<Device &>
+        {
+            return jio::is_eof(m_device, ec);
+        }
+        size64_t size(error_code_ptr ec = nullptr) const
+            requires sizer<Device &>
+        {
+            return jio::size(m_device, ec);
+        }
+        size64_t truncate(size64_t new_size, error_code_ptr ec = nullptr)
+            requires truncater<Device &>
+        {
+            return jio::truncate(m_device, new_size, ec);
+        }
+        void sync(error_code_ptr ec = nullptr)
+            requires syncer<Device &>
+        {
+            jio::sync(m_device, ec);
+        }
+
+    private:
+        Device &m_device;
     };
 } // namespace jio

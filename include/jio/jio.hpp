@@ -4,6 +4,7 @@
 #include <jio/io/adaptor.hpp>
 #include <jio/io/algorithm.hpp>
 #include <jio/io/bad_device.hpp>
+#include <jio/io/buffered.hpp>
 #include <jio/io/cache_view.hpp>
 #include <jio/io/file_map.hpp>
 #include <jio/io/file_stream.hpp>

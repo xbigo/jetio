@@ -615,6 +615,11 @@ namespace jio
         { jio::view_wr(device, rng, ec) } -> write_view;
     } && sizer<Device>;
 
+    /// Does what the destructor would do, and reports a failure, see the io protocol: close
+    /// leaves the object moved from, of which only destroying and assigning to are left.
+    template <typename T>
+    concept closable = requires(T &object, error_code_ptr ec) { object.close(ec); };
+
     // ---------------------------------------------------------------------------------------
     // getopt, setopt, options
     // ---------------------------------------------------------------------------------------

@@ -8,14 +8,18 @@
 //   multiplex_device  an own offset over a shared random access device
 //   shift_device      hides the first `shift` bytes of a forward access device
 //   sub_device        a window [begin, end) of a random access device, with an own offset
+//   counting_device   counts what goes through a device that has no offset, and so gives it one
+//   limit_reader      reads at most a number of bytes
+//   limit_writer      writes at most a number of bytes
+//   (buffered_reader and buffered_writer, which keep a buffer, are in buffered.hpp)
 
 #include <jio/iocore.hpp>
 #include <jio/std/checked.hpp>
 
 #include <algorithm>
+#include <array>
 #include <concepts>
 #include <cstddef>
-#include <limits>
 #include <system_error>
 #include <type_traits>
 #include <utility>
@@ -95,7 +99,7 @@ namespace jio
             if (!enter_(ec))
                 return buf.first(0);
             const mutable_buffer result = jio::read(m_device, buf, ec);
-            m_pos += static_cast<offset64_t>(result.size());
+            advance_(result.size());
             return result;
         }
 
@@ -105,7 +109,7 @@ namespace jio
             if (!enter_(ec))
                 return buf;
             const const_buffer rest = jio::write(m_device, buf, ec);
-            m_pos += static_cast<offset64_t>(buf.size() - rest.size());
+            advance_(buf.size() - rest.size());
             return rest;
         }
 
@@ -153,6 +157,14 @@ namespace jio
         {
             jio::seek(m_device, m_pos, ec);
             return !has_error(ec);
+        }
+
+        /// The device has been at the offset and has moved by `n`, so the sum is an offset of it.
+        void advance_(std::size_t n) noexcept
+        {
+            const auto next = checked_add(m_pos, static_cast<offset64_t>(n));
+            JIO_Assert(next.has_value());
+            m_pos = *next;
         }
 
         Device &m_device;
@@ -373,10 +385,25 @@ namespace jio
             return m_pos = off;
         }
 
-        bool is_eof(error_code_ptr ec = nullptr) const noexcept
+        /// True at the end of the window, and where the device ends, if it is shorter and says
+        /// how long it is.
+        bool is_eof(error_code_ptr ec = nullptr) const
         {
+            if (std::cmp_greater_equal(m_pos, size_()))
+            {
+                clear_error(ec);
+                return true;
+            }
+            if constexpr (sizer<Device &>)
+            {
+                const size64_t total = jio::size(m_device, ec);
+                if (has_error(ec))
+                    return true; // no data can be read
+                if (total != unknown_size)
+                    return std::cmp_greater_equal(m_section.begin + m_pos, total);
+            }
             clear_error(ec);
-            return std::cmp_greater_equal(m_pos, size_());
+            return false;
         }
 
         size64_t size(error_code_ptr ec = nullptr) const noexcept
@@ -408,22 +435,21 @@ namespace jio
             requires writer<Device &>
         {
             const std::size_t count = fitting_(buf.size());
-            std::size_t written = 0;
-            if (count != 0)
+            if (count == 0)
             {
-                if (!enter_(ec))
-                    return buf;
-                const const_buffer rest = jio::write(m_device, buf.first(count), ec);
-                written = count - rest.size();
-                m_pos += static_cast<offset64_t>(written);
-                if (has_error(ec))
-                    return buf.last(buf.size() - written);
+                if (buf.empty())
+                    clear_error(ec);
+                else
+                    set_error_or_throw(ec, std::errc::no_space_on_device);
+                return buf;
             }
-            else
-            {
-                clear_error(ec);
-            }
-            if (written < buf.size())
+            if (!enter_(ec))
+                return buf;
+            const const_buffer rest = jio::write(m_device, buf.first(count), ec);
+            const std::size_t written = count - rest.size();
+            m_pos += static_cast<offset64_t>(written);
+            // the device may write less than it is given, which is not the end of the window
+            if (!has_error(ec) && written == count && count < buf.size())
                 set_error_or_throw(ec, std::errc::no_space_on_device);
             return buf.last(buf.size() - written);
         }
@@ -511,5 +537,193 @@ namespace jio
         Device &m_device;
         offset64_range m_section{};
         offset64_t m_pos = 0;
+    };
+
+    /// Counts the bytes that go through a device, so that a device with no offset (a pipe, a
+    /// socket: the sequence devices) has one: the bytes read and written since the adaptor was
+    /// made, added to `start`. That makes it a `sequence`, and a reader can go forward by
+    /// reading and dropping the bytes (what `generator_device` does for a generator that
+    /// cannot skip), which is what `shift_device` and the algorithms for forward access need.
+    /// Provides [ sequence ] and, as the wrapped device provides it, [ reader, writer, syncer,
+    /// is_eofer, sizer ], and [ forward_access ] for a reader.
+    template <typename Device>
+        requires reader<Device &> || writer<Device &>
+    class counting_device
+    {
+    public:
+        /// @pre start >= 0
+        explicit counting_device(Device &device, offset64_t start = 0) noexcept
+            : m_device(device), m_pos(start)
+        {
+            JIO_Expects(start >= 0);
+        }
+
+        Device &underlying() noexcept { return m_device; }
+        const Device &underlying() const noexcept { return m_device; }
+
+        offset64_t offset(error_code_ptr ec = nullptr) const noexcept
+        {
+            clear_error(ec);
+            return m_pos;
+        }
+
+        mutable_buffer read(mutable_buffer buf, error_code_ptr ec = nullptr)
+            requires reader<Device &>
+        {
+            const mutable_buffer result = jio::read(m_device, buf, ec);
+            advance_(result.size());
+            return result;
+        }
+
+        const_buffer write(const_buffer buf, error_code_ptr ec = nullptr)
+            requires writer<Device &>
+        {
+            const const_buffer rest = jio::write(m_device, buf, ec);
+            advance_(buf.size() - rest.size());
+            return rest;
+        }
+
+        /// Reads and drops the bytes up to `off`.
+        /// @return the offset afterwards: `off`, or less if the data ended or a read failed
+        offset64_t seek_forward(offset64_t off, error_code_ptr ec = nullptr)
+            requires reader<Device &>
+        {
+            clear_error(ec);
+            std::array<std::byte, 4096> dropped;
+            while (m_pos < off)
+            {
+                const auto wanted = static_cast<std::size_t>(
+                    std::min<offset64_t>(off - m_pos, static_cast<offset64_t>(dropped.size())));
+                const mutable_buffer got =
+                    jio::read(m_device, mutable_buffer(dropped).first(wanted), ec);
+                advance_(got.size());
+                if (has_error(ec) || got.empty())
+                    break;
+            }
+            return m_pos;
+        }
+
+        bool is_eof(error_code_ptr ec = nullptr)
+            requires is_eofer<Device &>
+        {
+            return jio::is_eof(m_device, ec);
+        }
+
+        size64_t size(error_code_ptr ec = nullptr) const
+            requires sizer<Device &>
+        {
+            return jio::size(m_device, ec);
+        }
+
+        void sync(error_code_ptr ec = nullptr)
+            requires syncer<Device &>
+        {
+            jio::sync(m_device, ec);
+        }
+
+    private:
+        void advance_(std::size_t n) noexcept
+        {
+            const auto next = checked_add(m_pos, static_cast<offset64_t>(n));
+            JIO_Assert(next.has_value());
+            m_pos = *next;
+        }
+
+        Device &m_device;
+        offset64_t m_pos = 0;
+    };
+
+    /// Reads at most `limit` bytes of a device, from where it is: after that the data has ended.
+    /// Provides [ reader ] and [ is_eofer ] if the wrapped device does.
+    template <typename Device>
+        requires reader<Device &>
+    class limit_reader
+    {
+    public:
+        explicit limit_reader(Device &device, size64_t limit) noexcept
+            : m_device(device), m_left(limit)
+        {
+        }
+
+        Device &underlying() noexcept { return m_device; }
+        const Device &underlying() const noexcept { return m_device; }
+        /// @return how many bytes may still be read
+        size64_t remaining() const noexcept { return m_left; }
+
+        mutable_buffer read(mutable_buffer buf, error_code_ptr ec = nullptr)
+        {
+            const auto count = static_cast<std::size_t>(std::min<size64_t>(buf.size(), m_left));
+            if (count == 0)
+            {
+                clear_error(ec);
+                return buf.first(0);
+            }
+            const mutable_buffer result = jio::read(m_device, buf.first(count), ec);
+            m_left -= result.size();
+            return result;
+        }
+
+        bool is_eof(error_code_ptr ec = nullptr)
+            requires is_eofer<Device &>
+        {
+            if (m_left == 0)
+            {
+                clear_error(ec);
+                return true;
+            }
+            return jio::is_eof(m_device, ec);
+        }
+
+    private:
+        Device &m_device;
+        size64_t m_left;
+    };
+
+    /// Writes at most `limit` bytes to a device: a write that goes beyond stores what fits, then
+    /// reports errc::no_space_on_device, as a window does.
+    /// Provides [ writer ] and [ syncer ] if the wrapped device does.
+    template <typename Device>
+        requires writer<Device &>
+    class limit_writer
+    {
+    public:
+        explicit limit_writer(Device &device, size64_t limit) noexcept
+            : m_device(device), m_left(limit)
+        {
+        }
+
+        Device &underlying() noexcept { return m_device; }
+        const Device &underlying() const noexcept { return m_device; }
+        /// @return how many bytes may still be written
+        size64_t remaining() const noexcept { return m_left; }
+
+        const_buffer write(const_buffer buf, error_code_ptr ec = nullptr)
+        {
+            const auto count = static_cast<std::size_t>(std::min<size64_t>(buf.size(), m_left));
+            if (count == 0)
+            {
+                if (buf.empty())
+                    clear_error(ec);
+                else
+                    set_error_or_throw(ec, std::errc::no_space_on_device);
+                return buf;
+            }
+            const const_buffer rest = jio::write(m_device, buf.first(count), ec);
+            const std::size_t written = count - rest.size();
+            m_left -= written;
+            if (!has_error(ec) && written == count && count < buf.size())
+                set_error_or_throw(ec, std::errc::no_space_on_device);
+            return buf.last(buf.size() - written);
+        }
+
+        void sync(error_code_ptr ec = nullptr)
+            requires syncer<Device &>
+        {
+            jio::sync(m_device, ec);
+        }
+
+    private:
+        Device &m_device;
+        size64_t m_left;
     };
 } // namespace jio

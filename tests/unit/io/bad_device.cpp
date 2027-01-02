@@ -175,10 +175,9 @@ TEST_CASE("a write view reports the failure of the device", "[bad_device]")
     bad_device device(bad::after_bytes(3), bytes(8));
     writer_to_view writable(device);
     error_code ec;
-    {
-        auto view = view_wr(writable, {0, 6}, &ec);
-        CHECK(!ec);
-    }
+    auto view = view_wr(writable, {0, 6}, &ec);
+    CHECK(!ec);
+    view.close(&ec);
     CHECK(ec == std::errc::io_error);
 }
 

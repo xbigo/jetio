@@ -150,13 +150,9 @@ namespace jio
     };
 
     /// Writable view of a copy of a part of a device: the bytes of the view, which start as
-    /// zeros, are written to the device at the begin of the range when the view is destroyed.
-    ///
-    /// The destructor writes as well as it can, like any other operation on `ec`: the view keeps
-    /// the `ec` that view_wr was given, the result is stored there (cleared on success), and
-    /// without an `ec` a failure is dropped; the destructor does not throw. A view that
-    /// view_wr could not make writes nothing. To see a failure, pass an `ec` and look at it
-    /// after the view is destroyed. `ec` must outlive the view.
+    /// zeros, are written to the device at the begin of the range by `close`, or, if it was not
+    /// called, when the view is destroyed, which drops a failure and does not throw. To see a
+    /// failure, call `close`. A view that view_wr could not make has no bytes and writes nothing.
     template <typename Device>
         requires writer<Device &> && random_access<Device &>
     class cache_wr_view
@@ -165,15 +161,14 @@ namespace jio
         /// A view of nothing: it has no bytes and writes nothing.
         cache_wr_view() noexcept : m_pending(false) {}
 
-        cache_wr_view(Device &device, std::vector<std::byte> data, offset64_t pos,
-                      error_code_ptr ec) noexcept
-            : m_device(&device), m_data(std::move(data)), m_pos(pos), m_ec(ec)
+        cache_wr_view(Device &device, std::vector<std::byte> data, offset64_t pos) noexcept
+            : m_device(&device), m_data(std::move(data)), m_pos(pos)
         {
         }
 
         cache_wr_view(cache_wr_view &&other) noexcept
             : m_device(other.m_device), m_data(std::move(other.m_data)), m_pos(other.m_pos),
-              m_ec(other.m_ec), m_pending(other.m_pending)
+              m_pending(other.m_pending)
         {
             other.m_pending = false;
         }
@@ -188,11 +183,22 @@ namespace jio
             try
             {
                 error_code dropped;
-                write_back_(m_ec ? m_ec : &dropped);
+                write_back_(&dropped);
             }
             catch (...) // NOLINT(bugprone-empty-catch) a destructor must not throw
             {
             }
+        }
+
+        /// Writes the bytes to the device, as the destructor does, and reports a failure. The
+        /// view is moved from after it: only destroying it is left.
+        void close(error_code_ptr ec = nullptr)
+        {
+            clear_error(ec);
+            if (!m_pending)
+                return;
+            m_pending = false;
+            write_back_(ec);
         }
 
         mutable_buffer address() noexcept { return m_data; }
@@ -215,12 +221,11 @@ namespace jio
         Device *m_device = nullptr;
         std::vector<std::byte> m_data;
         offset64_t m_pos = 0;
-        error_code_ptr m_ec = nullptr;
         bool m_pending = true;
     };
 
     /// Makes a write_map of a writer: view_wr gives memory that is written to the device when the
-    /// view is destroyed.
+    /// view is closed or destroyed.
     /// An unknown end of the range is the size of the device if it knows it. Provides
     /// [ write_map ] ([ sizer ] as the device does).
     template <typename Device>
@@ -240,7 +245,7 @@ namespace jio
         }
 
         /// @pre is_valid_range(rng)
-        /// @return the view, which keeps `ec` (see cache_wr_view). Reports
+        /// @return the view (see cache_wr_view). Reports
         ///         errc::invalid_argument, and returns a view that writes nothing, if the end
         ///         of the range cannot be known, errc::value_too_large and
         ///         errc::not_enough_memory if it cannot be held in memory.
@@ -258,7 +263,7 @@ namespace jio
             if (!detail::allocate_bytes(static_cast<size64_t>(end - rng.begin), data, ec))
                 return {};
             clear_error(ec);
-            return cache_wr_view<Device>(m_device, std::move(data), rng.begin, ec);
+            return cache_wr_view<Device>(m_device, std::move(data), rng.begin);
         }
 
     private:

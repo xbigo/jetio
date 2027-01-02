@@ -334,3 +334,148 @@ TEST_CASE("a window over a shorter device reads less", "[adaptor][sub]")
     CHECK(window.size() == 6);
     CHECK(read_n(window, 10) == bytes(2, 2));
 }
+
+namespace
+{
+    /// Reads, and has nothing else: no offset, no way forward.
+    class stream_only
+    {
+    public:
+        explicit stream_only(std::size_t n) : m_device(device_of(n)) {}
+        mutable_buffer read(mutable_buffer buf, error_code_ptr ec = nullptr)
+        {
+            return m_device.read(buf, ec);
+        }
+
+    private:
+        memory_device<> m_device;
+    };
+
+    /// Writes, and has nothing else.
+    class sink_only
+    {
+    public:
+        const_buffer write(const_buffer buf, error_code_ptr = nullptr)
+        {
+            data.insert(data.end(), buf.begin(), buf.end());
+            return buf.last(0);
+        }
+        std::vector<std::byte> data;
+    };
+} // namespace
+
+TEST_CASE("a window writes what the device takes, and does not call that the end of the window",
+          "[adaptor][sub]")
+{
+    bad_device device(bad::at_most(3), bytes(20));
+    sub_device window(device, {0, 10});
+    const auto data = bytes(8, 100);
+    error_code ec;
+    const const_buffer rest = jio::write(window, data, &ec);
+    CHECK(!ec);
+    CHECK(rest.size() == 5);
+    CHECK(window.offset() == 3);
+
+    // all of it, the window being long enough; then more than it holds
+    CHECK(write_all(window, rest, &ec).empty());
+    CHECK(!ec);
+    CHECK(window.offset() == 8);
+    CHECK(write_all(window, bytes(5, 200), &ec).size() == 3);
+    CHECK(ec == std::errc::no_space_on_device);
+    CHECK(window.offset() == 10);
+}
+
+TEST_CASE("a window is at its end where a shorter device ends", "[adaptor][sub]")
+{
+    auto device = device_of(5);
+    sub_device window(device, {0, 10});
+    CHECK(!window.is_eof());
+    CHECK(read_n(window, 5).size() == 5);
+    CHECK(window.is_eof());
+    CHECK(read_n(window, 5).empty());
+
+    sub_device behind(device, {8, 12}); // starts where the device has ended
+    CHECK(behind.is_eof());
+}
+
+TEST_CASE("counting gives the offset and the way forward to a stream", "[adaptor][counting]")
+{
+    static_assert(!sequence<stream_only>);
+    static_assert(sequence<counting_device<stream_only>> &&
+                  forward_access<counting_device<stream_only>> &&
+                  reader<counting_device<stream_only>> && !writer<counting_device<stream_only>> &&
+                  !random_access<counting_device<stream_only>>);
+
+    stream_only stream(20);
+    counting_device counted(stream);
+    CHECK(counted.offset() == 0);
+    CHECK(read_n(counted, 3) == bytes(3));
+    CHECK(counted.offset() == 3);
+    CHECK(seek_forward(counted, 10) == 10);
+    CHECK(read_n(counted, 2) == bytes(2, 10));
+    CHECK(counted.offset() == 12);
+
+    // to the end, and beyond: the data ends
+    CHECK(seek_forward(counted, 100) == 20);
+    CHECK(counted.offset() == 20);
+}
+
+TEST_CASE("a shifted stream hides its header", "[adaptor][counting]")
+{
+    stream_only stream(20);
+    counting_device counted(stream);
+    shift_device shifted(counted, 4);
+    CHECK(read_n(shifted, 3) == bytes(3, 4));
+    CHECK(shifted.offset() == 3);
+}
+
+TEST_CASE("counting counts what is written too", "[adaptor][counting]")
+{
+    sink_only sink;
+    counting_device counted(sink, 100);
+    CHECK(jio::write(counted, bytes(5)).empty());
+    CHECK(counted.offset() == 105);
+    CHECK(sink.data == bytes(5));
+    static_assert(writer<counting_device<sink_only>> && sequence<counting_device<sink_only>> &&
+                  !forward_access<counting_device<sink_only>>);
+}
+
+TEST_CASE("a limited reader reads so much and then the data ends", "[adaptor][limit]")
+{
+    auto device = device_of(10);
+    limit_reader limited(device, 4);
+    CHECK(limited.remaining() == 4);
+    CHECK(!limited.is_eof());
+    CHECK(read_n(limited, 8) == bytes(4));
+    CHECK(limited.remaining() == 0);
+    CHECK(limited.is_eof());
+    CHECK(read_n(limited, 8).empty());
+    CHECK(device.offset() == 4); // the rest of the device is untouched
+
+    auto short_device = device_of(3);
+    limit_reader more(short_device, 100);
+    CHECK(read_n(more, 8) == bytes(3));
+    CHECK(more.is_eof());
+    CHECK(more.remaining() == 97);
+
+    limit_reader none(device, 0);
+    CHECK(read_n(none, 1).empty());
+}
+
+TEST_CASE("a limited writer writes so much and then reports that it is full", "[adaptor][limit]")
+{
+    auto device = device_of(0);
+    limit_writer limited(device, 4);
+    error_code ec;
+    CHECK(jio::write(limited, bytes(3), &ec).empty());
+    CHECK(!ec);
+    const auto rest = jio::write(limited, bytes(3, 10), &ec);
+    CHECK(ec == std::errc::no_space_on_device);
+    CHECK(rest.size() == 2);
+    CHECK(limited.remaining() == 0);
+    CHECK(device.size() == 4);
+    CHECK(jio::write(limited, bytes(1), &ec).size() == 1);
+    CHECK(ec == std::errc::no_space_on_device);
+    CHECK(jio::write(limited, const_buffer{}, &ec).empty());
+    CHECK(!ec);
+}

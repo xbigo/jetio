@@ -37,6 +37,7 @@ TEST_CASE("concepts reject what is not provided", "[iocore][concepts]")
     static_assert(read_view<buffer_rd_view> && !write_view<buffer_rd_view>);
     static_assert(read_view<buffer_wr_view> && write_view<buffer_wr_view>);
     static_assert(read_view<pointer_to_view>);
+    static_assert(!closable<int> && !closable<memory_device<>> && !closable<buffer_rd_view>);
     static_assert(!options<memory_device<>>);
 }
 

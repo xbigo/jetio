@@ -165,45 +165,57 @@ namespace
     };
 } // namespace
 
-TEST_CASE("the destructor reports a failure in the error code the view was given", "[cache_view]")
+TEST_CASE("close reports a failure in the error code it is given", "[cache_view]")
 {
     small_device small;
     writer_to_view writable(small.device);
     error_code ec;
-    {
-        auto view = view_wr(writable, {0, 6}, &ec);
-        CHECK(!ec);
-    }
-    CHECK(ec == std::errc::no_space_on_device);
-}
-
-TEST_CASE("the destructor sets and clears the error code like any operation", "[cache_view]")
-{
-    // a failure replaces what the error code holds
-    small_device small;
-    writer_to_view writable(small.device);
-    error_code ec;
-    {
-        auto view = view_wr(writable, {0, 6}, &ec);
-        ec = std::make_error_code(std::errc::io_error);
-    }
+    auto view = view_wr(writable, {0, 6}, &ec);
+    CHECK(!ec);
+    static_assert(closable<decltype(view)>);
+    view.close(&ec);
     CHECK(ec == std::errc::no_space_on_device);
 
-    // and a success clears it
-    auto device = device_of(4);
-    writer_to_view fine(device);
-    {
-        auto view = view_wr(fine, {0, 2}, &ec);
-        ec = std::make_error_code(std::errc::io_error);
-    }
+    // the view is moved from: another close does nothing, and succeeds
+    view.close(&ec);
     CHECK(!ec);
 }
 
-TEST_CASE("the destructor without an error code drops a failure and does not throw", "[cache_view]")
+TEST_CASE("close sets and clears the error code like any operation", "[cache_view]")
+{
+    auto device = device_of(4);
+    writer_to_view fine(device);
+    auto view = view_wr(fine, {0, 2});
+    error_code ec = std::make_error_code(std::errc::io_error);
+    view.close(&ec);
+    CHECK(!ec);
+}
+
+TEST_CASE("close without an error code throws, the destructor drops the failure", "[cache_view]")
 {
     small_device small;
     writer_to_view writable(small.device);
+    {
+        auto view = view_wr(writable, {0, 6});
+        CHECK_THROWS_AS(view.close(), io_error);
+    }
     CHECK_NOTHROW([&] { auto view = view_wr(writable, {0, 6}); }());
+}
+
+TEST_CASE("a view that was closed writes once", "[cache_view]")
+{
+    auto device = device_of(4);
+    writer_to_view writable(device);
+    {
+        auto view = view_wr(writable, {0, 2});
+        address(view)[0] = std::byte{9};
+        view.close();
+        address(view)[0] = std::byte{1}; // not written
+    }
+    seek(device, 0);
+    std::vector<std::byte> out(1);
+    jio::read(device, out);
+    CHECK(out[0] == std::byte{9});
 }
 
 namespace

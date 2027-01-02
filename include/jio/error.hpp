@@ -145,4 +145,42 @@ namespace jio
             return value;
         }
     }
+
+    /// Like attempt, with an `error_code` of the caller instead of a local one, for operations
+    /// that keep the `ec` they are given beyond the call (a view reports a failure of its write
+    /// when it is destroyed): the `error_code` outlives what it is passed to, and is the place
+    /// to look for that failure after the views are gone.
+    class attempter
+    {
+    public:
+        explicit attempter(error_code &ec) noexcept : m_ec(&ec) {}
+
+        /// Clears the `error_code`, calls `f(args..., &ec)` and gives its result, or the error.
+        template <typename F, typename... Args>
+            requires std::invocable<F, Args..., error_code_ptr> &&
+                     (!std::is_reference_v<std::invoke_result_t<F, Args..., error_code_ptr>>)
+        [[nodiscard]] auto operator()(F &&f, Args &&...args) const
+            -> std::expected<std::invoke_result_t<F, Args..., error_code_ptr>, error_code>
+        {
+            using result = std::invoke_result_t<F, Args..., error_code_ptr>;
+            m_ec->clear();
+            if constexpr (std::is_void_v<result>)
+            {
+                std::invoke(std::forward<F>(f), std::forward<Args>(args)..., m_ec);
+                if (*m_ec)
+                    return std::unexpected(*m_ec);
+                return {};
+            }
+            else
+            {
+                result value = std::invoke(std::forward<F>(f), std::forward<Args>(args)..., m_ec);
+                if (*m_ec)
+                    return std::unexpected(*m_ec);
+                return value;
+            }
+        }
+
+    private:
+        error_code *m_ec;
+    };
 } // namespace jio

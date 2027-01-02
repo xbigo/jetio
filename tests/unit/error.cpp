@@ -146,3 +146,20 @@ TEST_CASE("an exception is not an error code: attempt lets it through", "[error]
     const auto throws = [](error_code_ptr) -> int { throw std::bad_alloc(); };
     CHECK_THROWS_AS(attempt(throws), std::bad_alloc);
 }
+
+TEST_CASE("attempter uses the error_code it is given, which the operation may keep", "[error]")
+{
+    error_code ec = std::make_error_code(std::errc::io_error); // left over
+    const attempter at(ec);
+    const auto four = at(halve, 8);
+    REQUIRE(four.has_value());
+    CHECK(*four == 4);
+    CHECK(!ec);
+
+    const auto odd = at(halve, 7);
+    CHECK(odd.error() == std::errc::invalid_argument);
+    CHECK(ec == std::errc::invalid_argument);
+
+    CHECK(at(check_even, 2).has_value());
+    CHECK(at(check_even, 3).error() == std::errc::invalid_argument);
+}

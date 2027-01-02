@@ -26,7 +26,7 @@
 #include <jio/error.hpp>
 #include <jio/io/native_handle.hpp>
 #include <jio/iocore.hpp>
-#include <jio/types.hpp>
+#include <jio/offset.hpp>
 
 #include <memory>
 

@@ -31,8 +31,8 @@
 //     progress only where it says so.
 
 #include <jio/error.hpp>
+#include <jio/offset.hpp>
 #include <jio/std/contract.hpp>
-#include <jio/types.hpp>
 
 #include <any>
 #include <concepts>

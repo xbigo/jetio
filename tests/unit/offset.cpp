@@ -1,4 +1,4 @@
-#include <jio/types.hpp>
+#include <jio/offset.hpp>
 
 #include <limits>
 
@@ -6,7 +6,7 @@
 
 using namespace jio;
 
-TEST_CASE("valid ranges", "[types]")
+TEST_CASE("valid ranges", "[offset]")
 {
     static_assert(is_valid_range({0, 0}));
     static_assert(is_valid_range({3, 10}));
@@ -22,7 +22,7 @@ TEST_CASE("valid ranges", "[types]")
     static_assert(!is_valid_range({11, 11}, 10));
 }
 
-TEST_CASE("range size", "[types]")
+TEST_CASE("range size", "[offset]")
 {
     static_assert(range_size({3, 10}) == 7);
     static_assert(range_size({3, 3}) == 0);
@@ -31,7 +31,7 @@ TEST_CASE("range size", "[types]")
     SUCCEED();
 }
 
-TEST_CASE("conversion to platform types", "[types]")
+TEST_CASE("conversion to platform types", "[offset]")
 {
     static_assert(in_size_t_range(size64_t{0}));
     static_assert(in_size_t_range(offset64_t{0}));

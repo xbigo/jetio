@@ -11,6 +11,7 @@
 #include <jio/io/pseudo.hpp>
 #include <jio/io/sequence_stream.hpp>
 #include <jio/iocore.hpp>
+#include <jio/offset.hpp>
 #include <jio/path/native.hpp>
 #include <jio/path/path.hpp>
 #include <jio/std/contract.hpp>
@@ -20,5 +21,4 @@
 #include <jio/std/string_view_concepts.hpp>
 #include <jio/std/utility.hpp>
 #include <jio/string_algo.hpp>
-#include <jio/types.hpp>
 #include <jio/version.hpp>

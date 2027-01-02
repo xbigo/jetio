@@ -39,8 +39,8 @@
 #include <jio/error.hpp>
 #include <jio/io/native_handle.hpp>
 #include <jio/iocore.hpp>
+#include <jio/offset.hpp>
 #include <jio/path/path.hpp>
-#include <jio/types.hpp>
 
 #include <expected>
 #include <memory>

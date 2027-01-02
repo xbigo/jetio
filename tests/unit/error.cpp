@@ -3,9 +3,11 @@
 
 #include <expected>
 #include <new>
+#include <ranges>
 #include <source_location>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -147,19 +149,37 @@ TEST_CASE("an exception is not an error code: attempt lets it through", "[error]
     CHECK_THROWS_AS(attempt(throws), std::bad_alloc);
 }
 
-TEST_CASE("attempter uses the error_code it is given, which the operation may keep", "[error]")
+TEST_CASE("first_error, then and report chain the results of a range", "[error]")
 {
-    error_code ec = std::make_error_code(std::errc::io_error); // left over
-    const attempter at(ec);
-    const auto four = at(halve, 8);
-    REQUIRE(four.has_value());
-    CHECK(*four == 4);
+    const auto check_all = [](const std::vector<int> &inputs, int &made)
+    {
+        return first_error(inputs | std::views::transform(
+                                        [&](int n)
+                                        {
+                                            ++made;
+                                            return attempt(check_even, n);
+                                        }));
+    };
+    int made = 0;
+    CHECK(check_all({2, 4, 6}, made).has_value());
+    CHECK(made == 3);
+    made = 0;
+    CHECK(check_all({2, 3, 5}, made).error() == std::errc::invalid_argument);
+    CHECK(made == 2); // nothing after the first error is made
+    CHECK(check_all({}, made).has_value());
+
+    // then continues each result that has a value
+    const std::vector<int> inputs{2, 4};
+    const auto chained = inputs |
+                         std::views::transform([](int n) { return attempt(check_even, n); }) |
+                         std::views::transform(then([] { return attempt(check_even, 3); }));
+    CHECK(first_error(chained).error() == std::errc::invalid_argument);
+
+    error_code ec = std::make_error_code(std::errc::io_error);
+    report(std::expected<void, error_code>{}, &ec);
     CHECK(!ec);
-
-    const auto odd = at(halve, 7);
-    CHECK(odd.error() == std::errc::invalid_argument);
+    report(std::unexpected(std::make_error_code(std::errc::invalid_argument)), &ec);
     CHECK(ec == std::errc::invalid_argument);
-
-    CHECK(at(check_even, 2).has_value());
-    CHECK(at(check_even, 3).error() == std::errc::invalid_argument);
+    CHECK_THROWS_AS(report(std::unexpected(std::make_error_code(std::errc::io_error)), nullptr),
+                    io_error);
 }

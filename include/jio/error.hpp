@@ -20,6 +20,7 @@
 #include <concepts>
 #include <expected>
 #include <functional>
+#include <ranges>
 #include <source_location>
 #include <string>
 #include <system_error>
@@ -146,41 +147,31 @@ namespace jio
         }
     }
 
-    /// Like attempt, with an `error_code` of the caller instead of a local one, for operations
-    /// that keep the `ec` they are given beyond the call (a view reports a failure of its write
-    /// when it is destroyed): the `error_code` outlives what it is passed to, and is the place
-    /// to look for that failure after the views are gone.
-    class attempter
+    /// The stage of a pipeline that continues each result of a range of std::expected with `f`,
+    /// which gives a std::expected as well: `results | std::views::transform(then(f))`.
+    template <typename F> auto then(F f)
     {
-    public:
-        explicit attempter(error_code &ec) noexcept : m_ec(&ec) {}
+        return [f](auto &&result) { return std::forward<decltype(result)>(result).and_then(f); };
+    }
 
-        /// Clears the `error_code`, calls `f(args..., &ec)` and gives its result, or the error.
-        template <typename F, typename... Args>
-            requires std::invocable<F, Args..., error_code_ptr> &&
-                     (!std::is_reference_v<std::invoke_result_t<F, Args..., error_code_ptr>>)
-        [[nodiscard]] auto operator()(F &&f, Args &&...args) const
-            -> std::expected<std::invoke_result_t<F, Args..., error_code_ptr>, error_code>
-        {
-            using result = std::invoke_result_t<F, Args..., error_code_ptr>;
-            m_ec->clear();
-            if constexpr (std::is_void_v<result>)
-            {
-                std::invoke(std::forward<F>(f), std::forward<Args>(args)..., m_ec);
-                if (*m_ec)
-                    return std::unexpected(*m_ec);
-                return {};
-            }
-            else
-            {
-                result value = std::invoke(std::forward<F>(f), std::forward<Args>(args)..., m_ec);
-                if (*m_ec)
-                    return std::unexpected(*m_ec);
-                return value;
-            }
-        }
-
-    private:
-        error_code *m_ec;
+    /// Goes over a range of std::expected<void, error_code>, the elements of which may be made as
+    /// the range is walked (a lazy view), until one of them has an error.
+    /// @return std::expected<void, error_code>, with the first error
+    inline constexpr auto first_error =
+        []<std::ranges::input_range Results>(Results &&results) -> std::expected<void, error_code>
+    {
+        for (auto &&result : results)
+            if (!result)
+                return result;
+        return {};
     };
+
+    /// Gives the error of a chain to `ec`, or throws it, and clears `ec` if there is none.
+    inline void report(const std::expected<void, error_code> &result, error_code_ptr ec)
+    {
+        if (result)
+            clear_error(ec);
+        else
+            set_error_or_throw(ec, result.error());
+    }
 } // namespace jio

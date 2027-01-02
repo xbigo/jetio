@@ -30,6 +30,8 @@
 #include <array>
 #include <cstddef>
 #include <expected>
+#include <optional>
+#include <ranges>
 #include <system_error>
 #include <utility>
 
@@ -40,19 +42,48 @@ namespace jio
         inline constexpr std::size_t copy_scratch_size = 32 * 1024;
         inline constexpr size64_t copy_chunk_size = size64_t{1} << 20;
 
-        /// The size of a source as an end offset: errc::invalid_argument if it is not known.
-        inline std::expected<offset64_t, error_code> as_end(size64_t total)
+        /// The parts of [0, end), of at most one chunk each, as a range
+        inline auto chunks(offset64_t end) noexcept
+        {
+            const auto total = static_cast<size64_t>(end);
+            const size64_t count = total / copy_chunk_size + (total % copy_chunk_size != 0);
+            return std::views::iota(size64_t{0}, count) |
+                   std::views::transform(
+                       [total](size64_t i)
+                       {
+                           const size64_t begin = i * copy_chunk_size;
+                           return offset64_range{
+                               static_cast<offset64_t>(begin),
+                               static_cast<offset64_t>(std::min(begin + copy_chunk_size, total))};
+                       });
+        }
+
+        /// Runs the operations of a range of results, which are made one after the other as the
+        /// range is walked, until one of them gives an error.
+        /// @return std::expected<void, error_code>, with the first error
+        inline constexpr auto first_error = []<std::ranges::input_range Results>(Results &&results)
+            -> std::expected<void, error_code>
+        {
+            for (auto &&result : results)
+                if (!result)
+                    return result;
+            return {};
+        };
+
+        /// The parts of a source of which `total` bytes are known: errc::invalid_argument if it is
+        /// not known.
+        inline std::expected<decltype(chunks(0)), error_code> as_parts(size64_t total)
         {
             if (total == unknown_size || !std::in_range<offset64_t>(total))
                 return std::unexpected(make_error_code(std::errc::invalid_argument));
-            return static_cast<offset64_t>(total);
+            return chunks(static_cast<offset64_t>(total));
         }
 
-        /// @return the part of the range that starts at `pos`, at most one chunk
-        inline offset64_range chunk_at(offset64_t pos, offset64_t end) noexcept
+        /// The parts of the bytes of a source map, the error if it does not know its size.
+        template <typename Source>
+        std::expected<decltype(chunks(0)), error_code> parts_of(Source &source)
         {
-            const auto left = static_cast<size64_t>(end - pos);
-            return {pos, pos + static_cast<offset64_t>(std::min(left, copy_chunk_size))};
+            return attempt(jio::size, source).and_then(as_parts);
         }
     } // namespace detail
 
@@ -161,32 +192,6 @@ namespace jio
             }
         }
 
-        /// Goes over [0, end) in parts of at most one chunk and calls `step(part, e)`, which
-        /// gives the number of bytes it moved and sets `e` (which outlives the step, and so the
-        /// views in it) on a failure. Stops at a failure, with the error, or at a short part.
-        /// @return the number of bytes moved
-        size64_t for_parts(offset64_t end, error_code_ptr ec, auto &&step)
-        {
-            clear_error(ec);
-            size64_t moved = 0;
-            for (offset64_t pos = 0; pos < end;)
-            {
-                const offset64_range part = chunk_at(pos, end);
-                error_code e;
-                const size64_t n = step(part, e);
-                moved += n;
-                if (e)
-                {
-                    set_error_or_throw(ec, e);
-                    break;
-                }
-                if (n < range_size(part))
-                    break;
-                pos = part.end;
-            }
-            return moved;
-        }
-
         /// Writes a view that has bytes to write, and reports a failure of that.
         template <typename View> void close_view(View &view, error_code_ptr ec)
         {
@@ -195,25 +200,46 @@ namespace jio
             else
                 clear_error(ec);
         }
-
-        /// The end of a source map, the error if it does not know its size.
-        template <typename Source> std::expected<offset64_t, error_code> end_of(Source &source)
-        {
-            return attempt(jio::size, source).and_then(as_end);
-        }
-
-        template <typename Source>
-        size64_t map_parts(Source &source, error_code_ptr ec, auto &&step)
-        {
-            const auto end = end_of(source);
-            if (!end)
-            {
-                set_error_or_throw(ec, end.error());
-                return 0;
-            }
-            return for_parts(*end, ec, step);
-        }
     } // namespace detail
+
+    namespace detail
+    {
+        /// The last stage of a copy: the bytes of `view` are written to `destination`.
+        inline constexpr auto write_out = [](const read_view auto &view, writer auto &&destination,
+                                             size64_t &copied, error_code_ptr ec)
+        {
+            const const_buffer data = jio::address(view);
+            const const_buffer rest = write_all(destination, data, ec);
+            copied += data.size() - rest.size();
+        };
+
+        /// The last stage of a copy: `view` is filled from `source` and written to its device
+        /// by close. `ended` says that the data of `source` has ended, or that it failed.
+        inline constexpr auto fill_in = [](write_view auto &view, reader auto &&source,
+                                           size64_t &copied, bool &ended, error_code_ptr ec)
+        {
+            const mutable_buffer room = jio::address(view);
+            const mutable_buffer data = read_full(source, room, ec);
+            copied += data.size();
+            ended = data.size() < room.size();
+            if (!has_error(ec))
+                close_view(view, ec);
+        };
+
+        /// The last stage of a copy: the bytes of `from` are copied to `to`, which is closed.
+        inline constexpr auto copy_between =
+            [](const read_view auto &from, write_view auto &to, size64_t &copied, error_code_ptr ec)
+        {
+            const const_buffer data = jio::address(from);
+            const mutable_buffer room = jio::address(to);
+            JIO_Assert(data.size() == room.size());
+            std::ranges::copy(data, room.begin());
+            copied += data.size();
+            close_view(to, ec);
+        };
+    } // namespace detail
+
+    // map to writer
 
     /// Copies all the bytes of `source` through its views to `destination`.
     /// @return the number of bytes that were written. Reports errc::invalid_argument, and copies
@@ -221,66 +247,55 @@ namespace jio
     size64_t copy(read_map auto &&source, writer auto &&destination, error_code_ptr ec = nullptr)
         requires(!write_map<decltype(destination) &>)
     {
-        return detail::map_parts(source, ec,
-                                 [&](offset64_range part, error_code &e)
-                                 {
-                                     return attempter(e)(jio::view_rd, source, part)
-                                         .transform(
-                                             [&](const auto &view)
-                                             {
-                                                 const const_buffer data = jio::address(view);
-                                                 return data.size() -
-                                                        write_all(destination, data, &e).size();
-                                             })
-                                         .value_or(0);
-                                 });
+        size64_t copied = 0;
+        const auto make_view = [&](offset64_range part)
+        { return attempt(jio::view_rd, source, part); };
+        const auto write_view = [&](const auto &view)
+        { return attempt(detail::write_out, view, destination, copied); };
+        const auto stages = [&](auto parts)
+        {
+            return parts | std::views::transform(make_view) |
+                   std::views::transform(jio::then(write_view));
+        };
+        const auto result = detail::parts_of(source).transform(stages).and_then(jio::first_error);
+        jio::report(result, ec);
+        return copied;
     }
+
+    // reader to map
 
     /// Copies all the bytes of `source` through the views of `destination`, which grows to the
     /// end of the data if it can, and is cut back to it if the last view made it longer than
-    /// that and it can be truncated; it does not get shorter than it was.
+    /// that and it can be truncated; it does not get shorter than it was. The copy ends when a
+    /// read gives less than the view has room for: the data is at its end, or there is an error.
     /// @return the number of bytes that were copied
     size64_t copy(reader auto &&source, write_map auto &&destination, error_code_ptr ec = nullptr)
         requires(!read_map<decltype(source) &>)
     {
-        error_code size_ec;
-        const size64_t size_before = jio::size(destination, &size_ec);
-        if (size_ec)
+        size64_t copied = 0;
+        bool ended = false;
+        std::optional<size64_t> size_before;
+        const auto make_view = [&](offset64_range part)
+        { return attempt(jio::view_wr, destination, part); };
+        const auto fill_view = [&](auto view)
+        { return attempt(detail::fill_in, view, source, copied, ended); };
+        const auto stages = [&]
         {
-            set_error_or_throw(ec, size_ec);
-            return 0;
-        }
-        const size64_t copied =
-            detail::for_parts(unknown_offset, ec,
-                              [&](offset64_range part, error_code &e)
-                              {
-                                  if constexpr (is_eofer<decltype(source) &>)
-                                  {
-                                      // no view, which would make the destination longer, for what
-                                      // is not there
-                                      if (jio::is_eof(source, &e) || e)
-                                          return size64_t{0};
-                                  }
-                                  error_code read_ec; // closing the view clears e
-                                  const size64_t n =
-                                      attempter(e)(jio::view_wr, destination, part)
-                                          .transform(
-                                              [&](auto view)
-                                              {
-                                                  const mutable_buffer room = jio::address(view);
-                                                  const size64_t got =
-                                                      read_full(source, room, &read_ec).size();
-                                                  detail::close_view(view, &e);
-                                                  return got;
-                                              })
-                                          .value_or(0);
-                                  if (!e && read_ec)
-                                      e = read_ec;
-                                  return n;
-                              });
-        detail::cut_back(destination, size_before, copied);
+            return detail::chunks(unknown_offset) |
+                   std::views::take_while([&](const auto &) { return !ended; }) |
+                   std::views::transform(make_view) | std::views::transform(jio::then(fill_view));
+        };
+        const auto result = attempt(jio::size, destination)
+                                .transform([&](size64_t current) { size_before = current; })
+                                .transform(stages)
+                                .and_then(jio::first_error);
+        if (size_before)
+            detail::cut_back(destination, *size_before, copied);
+        jio::report(result, ec);
         return copied;
     }
+
+    // map to map
 
     /// Copies all the bytes of `source` through its views to the views of `destination`, which
     /// grows to the end of the data if it can.
@@ -288,28 +303,29 @@ namespace jio
     ///         nothing, if the source does not know its size.
     size64_t copy(read_map auto &&source, write_map auto &&destination, error_code_ptr ec = nullptr)
     {
-        return detail::map_parts(
-            source, ec,
-            [&](offset64_range part, error_code &e)
-            {
-                const attempter attempt_in(e);
-                return attempt_in(jio::view_rd, source, part)
-                    .and_then(
-                        [&](const auto &read_view)
-                        {
-                            return attempt_in(jio::view_wr, destination, part)
-                                .transform(
-                                    [&](auto write_view)
-                                    {
-                                        const const_buffer data = jio::address(read_view);
-                                        const mutable_buffer room = jio::address(write_view);
-                                        JIO_Assert(data.size() == room.size());
-                                        std::ranges::copy(data, room.begin());
-                                        detail::close_view(write_view, &e);
-                                        return static_cast<size64_t>(data.size());
-                                    });
-                        })
-                    .value_or(0);
-            });
+        size64_t copied = 0;
+        // each stage gives the next what it needs: the part, then both views
+        const auto read_part = [&](offset64_range part)
+        {
+            return attempt(jio::view_rd, source, part)
+                .transform([&](auto view) { return std::pair{part, std::move(view)}; });
+        };
+        const auto open_write = [&](auto &&opened)
+        {
+            return attempt(jio::view_wr, destination, opened.first)
+                .transform([&](auto view)
+                           { return std::pair{std::move(opened.second), std::move(view)}; });
+        };
+        const auto copy_views = [&](auto &&views)
+        { return attempt(detail::copy_between, views.first, views.second, copied); };
+        const auto stages = [&](auto parts)
+        {
+            return parts | std::views::transform(read_part) |
+                   std::views::transform(jio::then(open_write)) |
+                   std::views::transform(jio::then(copy_views));
+        };
+        const auto result = detail::parts_of(source).transform(stages).and_then(jio::first_error);
+        jio::report(result, ec);
+        return copied;
     }
 } // namespace jio

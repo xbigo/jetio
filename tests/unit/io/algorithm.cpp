@@ -272,3 +272,51 @@ TEST_CASE("a part of a device is copied through a window", "[algorithm][copy]")
     CHECK(jio::copy(window, destination) == 40);
     CHECK(data_of(destination) == slice(data, 10, 50));
 }
+
+namespace
+{
+    /// Writes, and has nothing else: not a map, so a copy to it goes through views of the source.
+    class sink_only
+    {
+    public:
+        const_buffer write(const_buffer buf, error_code_ptr = nullptr)
+        {
+            data.insert(data.end(), buf.begin(), buf.end());
+            return buf.last(0);
+        }
+        std::vector<std::byte> data;
+    };
+
+    /// A read_map of memory that counts its views, and fails the second one.
+    class failing_map
+    {
+    public:
+        explicit failing_map(std::size_t n) : m_device(device_of(bytes(n))) {}
+        size64_t size(error_code_ptr ec = nullptr) const { return jio::size(m_device, ec); }
+        buffer_rd_view view_rd(offset64_range rng, error_code_ptr ec = nullptr)
+        {
+            if (++views == 2)
+            {
+                set_error_or_throw(ec, std::errc::io_error);
+                return {};
+            }
+            return jio::view_rd(m_device, rng, ec);
+        }
+        int views = 0;
+
+    private:
+        memory_device<> m_device;
+    };
+} // namespace
+
+TEST_CASE("a copy stops at the first error and makes no view after it", "[algorithm][copy]")
+{
+    static_assert(read_map<failing_map> && !reader<failing_map>);
+    failing_map source(5 * (std::size_t{1} << 20)); // five parts
+    sink_only sink;
+    error_code ec;
+    CHECK(jio::copy(source, sink, &ec) == (std::size_t{1} << 20)); // the first part was copied
+    CHECK(ec == std::errc::io_error);
+    CHECK(source.views == 2); // not 5
+    CHECK(sink.data.size() == (std::size_t{1} << 20));
+}

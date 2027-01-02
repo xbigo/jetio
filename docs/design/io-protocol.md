@@ -75,6 +75,8 @@ Checked by the operations of namespace `jio`, for every device, whether it provi
 
 ### Pseudo devices
 
+The devices with no storage accept every offset, and their data ends at the largest one, `unknown_offset` (which is also the unknown end of a range, so no byte lies there): a read or write that would pass it is cut there (a short transfer, which the protocol allows), `is_eof` is true there, and a `null_device` write at it reports `errc::file_too_large`, as the file devices do. The cut is computed with `saturating_cast` and `min`, not by saturating the offset, which would lose count of the bytes. A sequential `generator_device` cannot reach that offset in practice, since it skips by making the bytes.
+
 `bad_device` is for tests of code that must cope with errors and short transfers. The policy has a member function for each operation it takes over, `foo(device, args..., ec)` with the memory device first, and decides whether and how the device does it, what is reported and what is returned; an operation without such a function goes to the device. The queries `offset`, `is_eof` and `size` are `const` functions of the policy. Policies in `jio::bad`: `after_bytes` (a number of bytes through, then errors), `on_call` (the operation with the number n, counting from 0, fails once), `at_most` (short reads and writes). It does not wrap another device: a policy over a given device would be a test of that device, and limiting a rate is an adaptor.
 
 ### Memory represents

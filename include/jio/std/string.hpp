@@ -24,6 +24,7 @@
 // No member changes a string: assignment and swap replace the whole value. Copies of a shared
 // string may be made and destroyed from several threads.
 
+#include <jio/std/arithmetic.hpp>
 #include <jio/std/consteval.hpp>
 #include <jio/std/contract.hpp>
 #include <jio/std/string_view.hpp>
@@ -101,9 +102,10 @@ namespace jio
             std::size_t total = 0;
             for (const std::size_t n : {static_cast<std::size_t>(sizes)...})
             {
-                if (n > std::numeric_limits<std::size_t>::max() - total)
+                const auto sum = checked_add(total, n);
+                if (!sum)
                     throw std::length_error("jio::string: too long");
-                total += n;
+                total = *sum;
             }
             return total;
         }

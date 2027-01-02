@@ -4,6 +4,7 @@
 
 #include <jio/io/detail/native_posix.ipp>
 #include <jio/io/file_map.hpp>
+#include <jio/std/arithmetic.hpp>
 
 #include <sys/mman.h>
 #include <unistd.h>
@@ -27,14 +28,17 @@ namespace jio::detail
         const auto granularity = static_cast<offset64_t>(::sysconf(_SC_PAGESIZE));
         const offset64_t from = rng.begin - rng.begin % granularity;
         const auto before = static_cast<std::size_t>(rng.begin - from);
-        if (length > std::numeric_limits<std::size_t>::max() - before)
+        // what the system maps: the bytes, and what precedes them
+        const auto mapped = checked_add(before, length);
+        if (!mapped)
         {
-            set_error_or_throw(ec, std::errc::value_too_large);
+            set_error_or_throw(ec, mapped.error());
             return {};
         }
+        const std::size_t total = *mapped;
         const int protection = writable ? PROT_READ | PROT_WRITE : PROT_READ;
-        void *base = ::mmap(nullptr, before + length, protection, MAP_SHARED, handle,
-                            static_cast<off_t>(from));
+        void *base =
+            ::mmap(nullptr, total, protection, MAP_SHARED, handle, static_cast<off_t>(from));
         if (base == MAP_FAILED)
         {
             set_error_or_throw(ec, errno_code());

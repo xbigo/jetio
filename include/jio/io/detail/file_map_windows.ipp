@@ -5,6 +5,7 @@
 
 #include <jio/io/detail/native_windows.ipp>
 #include <jio/io/file_map.hpp>
+#include <jio/std/arithmetic.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -28,11 +29,14 @@ namespace jio::detail
         const auto granularity = static_cast<offset64_t>(info.dwAllocationGranularity);
         const offset64_t from = rng.begin - rng.begin % granularity;
         const auto before = static_cast<std::size_t>(rng.begin - from);
-        if (length > std::numeric_limits<std::size_t>::max() - before)
+        // what the system maps: the bytes, and what precedes them
+        const auto mapped = checked_add(before, length);
+        if (!mapped)
         {
-            set_error_or_throw(ec, std::errc::value_too_large);
+            set_error_or_throw(ec, mapped.error());
             return {};
         }
+        const std::size_t total = *mapped;
         // size 0: the section is as long as the file
         const HANDLE section = ::CreateFileMappingW(
             handle, nullptr, writable ? PAGE_READWRITE : PAGE_READONLY, 0, 0, nullptr);
@@ -44,7 +48,7 @@ namespace jio::detail
         const auto position = static_cast<std::uint64_t>(from);
         void *base = ::MapViewOfFile(section, writable ? FILE_MAP_WRITE : FILE_MAP_READ,
                                      static_cast<DWORD>(position >> 32),
-                                     static_cast<DWORD>(position), before + length);
+                                     static_cast<DWORD>(position), total);
         const DWORD code = ::GetLastError();
         ::CloseHandle(section);
         if (base == nullptr)

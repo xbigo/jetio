@@ -11,6 +11,7 @@
 //   const_buffer_represent    a buffer of the caller, fixed-size read-only memory
 
 #include <jio/iocore.hpp>
+#include <jio/std/arithmetic.hpp>
 
 #include <algorithm>
 #include <concepts>
@@ -278,13 +279,14 @@ namespace jio
 
             const std::size_t old_pos = pos_();
             const std::size_t data_size = data_size_();
-            if (buf.size() > std::numeric_limits<std::size_t>::max() - old_pos)
+            const auto end = checked_add(old_pos, buf.size());
+            if (!end)
             {
-                set_error_or_throw(ec, std::errc::value_too_large);
+                set_error_or_throw(ec, end.error());
                 return buf;
             }
+            const std::size_t new_pos = *end;
 
-            const std::size_t new_pos = old_pos + buf.size();
             std::size_t writable = buf.size();
             if (new_pos > data_size)
             {

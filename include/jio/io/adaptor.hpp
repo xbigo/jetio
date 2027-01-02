@@ -10,6 +10,7 @@
 //   sub_device        a window [begin, end) of a random access device, with an own offset
 
 #include <jio/iocore.hpp>
+#include <jio/std/arithmetic.hpp>
 
 #include <algorithm>
 #include <concepts>
@@ -39,23 +40,15 @@ namespace jio
         concept default_write_map =
             write_map<Device &> && std::default_initializable<write_view_of<Device>>;
 
-        /// @return false if a + b does not fit in size64_t
-        constexpr bool add_size(size64_t a, size64_t b, size64_t &sum) noexcept
-        {
-            if (b > std::numeric_limits<size64_t>::max() - a)
-                return false;
-            sum = a + b;
-            return true;
-        }
-
         /// @pre a >= 0 && b >= 0
         /// @return false if a + b is not an offset below unknown_offset
         constexpr bool add_offset(offset64_t a, offset64_t b, offset64_t &sum) noexcept
         {
             JIO_Expects(a >= 0 && b >= 0);
-            if (b >= unknown_offset - a)
+            const auto result = checked_add(a, b);
+            if (!result || *result >= unknown_offset)
                 return false;
-            sum = a + b;
+            sum = *result;
             return true;
         }
     } // namespace detail
@@ -251,14 +244,14 @@ namespace jio
         size64_t truncate(size64_t new_size, error_code_ptr ec = nullptr)
             requires truncater<Device &>
         {
-            size64_t target = 0;
-            if (!detail::add_size(new_size, static_cast<size64_t>(m_shift), target))
+            const auto target = checked_add(new_size, static_cast<size64_t>(m_shift));
+            if (!target)
             {
-                set_error_or_throw(ec, std::errc::value_too_large);
+                set_error_or_throw(ec, target.error());
                 error_code ignored;
                 return logical_size_(jio::size(m_device, &ignored));
             }
-            return logical_size_(jio::truncate(m_device, target, ec));
+            return logical_size_(jio::truncate(m_device, *target, ec));
         }
 
         void sync(error_code_ptr ec = nullptr)

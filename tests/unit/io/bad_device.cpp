@@ -104,7 +104,7 @@ TEST_CASE("after_bytes shortens a write and then fails with the whole buffer", "
 
 TEST_CASE("on_call fails one call, once", "[bad_device]")
 {
-    bad_device device(bad::on_call(2), bytes(4));
+    bad_device device(bad::on_call(1), bytes(4));
     std::vector<std::byte> out(2);
     error_code ec;
 
@@ -208,7 +208,7 @@ TEST_CASE("a policy decides how the device is used", "[bad_device]")
 
 TEST_CASE("seek_forward goes to the seek of the policy", "[bad_device]")
 {
-    bad_device device(bad::on_call(1), bytes(4));
+    bad_device device(bad::on_call(0), bytes(4));
     error_code ec;
     seek_forward(device, 2, &ec);
     CHECK(ec == std::errc::io_error);

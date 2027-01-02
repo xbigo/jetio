@@ -75,7 +75,7 @@ Checked by the operations of namespace `jio`, for every device, whether it provi
 
 ### Pseudo devices
 
-`bad_device` is for tests of code that must cope with errors and short transfers. The policy has a member function for each operation it takes over, `foo(device, args..., ec)` with the memory device first, and decides whether and how the device does it, what is reported and what is returned; an operation without such a function goes to the device. The queries `offset`, `is_eof` and `size` are `const` functions of the policy. Policies in `jio::bad`: `after_bytes` (a number of bytes through, then errors), `on_call` (the n-th operation fails once), `at_most` (short reads and writes). It does not wrap another device: a policy over a given device would be a test of that device, and limiting a rate is an adaptor.
+`bad_device` is for tests of code that must cope with errors and short transfers. The policy has a member function for each operation it takes over, `foo(device, args..., ec)` with the memory device first, and decides whether and how the device does it, what is reported and what is returned; an operation without such a function goes to the device. The queries `offset`, `is_eof` and `size` are `const` functions of the policy. Policies in `jio::bad`: `after_bytes` (a number of bytes through, then errors), `on_call` (the operation with the number n, counting from 0, fails once), `at_most` (short reads and writes). It does not wrap another device: a policy over a given device would be a test of that device, and limiting a rate is an adaptor.
 
 ### Memory represents
 

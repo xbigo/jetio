@@ -192,14 +192,14 @@ namespace jio
             error_code m_ec;
         };
 
-        /// The `call`-th operation, counting from 1 and all the operations of the device except
+        /// The `call`-th operation, counting from 0 and all the operations of the device except
         /// the queries, fails with `ec`, once.
         class on_call
         {
         public:
             explicit on_call(std::size_t call,
                              error_code ec = std::make_error_code(std::errc::io_error))
-                : m_left(call), m_ec(ec)
+                : m_call(call), m_ec(ec)
             {
             }
 
@@ -243,16 +243,14 @@ namespace jio
             /// @return true if this call is the one that fails: the error is reported
             bool failed_(error_code_ptr ec)
             {
-                if (m_left == 0)
-                    return false;
-                --m_left;
-                if (m_left != 0)
+                if (m_calls++ != m_call)
                     return false;
                 set_error_or_throw(ec, m_ec);
                 return true;
             }
 
-            std::size_t m_left;
+            std::size_t m_call;
+            std::size_t m_calls{0};
             error_code m_ec;
         };
 

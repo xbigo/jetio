@@ -180,8 +180,8 @@ TEST_CASE("a map of a new file grows it by the view", "[file_map]")
     }
     CHECK(map.size() == 6);
     {
-        const auto read = jio::view_rd(map, {2, unknown_offset});
-        CHECK(same(jio::address(read), std::vector{std::byte{'c'}, std::byte{'d'}, std::byte{'e'},
+        const auto tail = jio::view_rd(map, {2, unknown_offset});
+        CHECK(same(jio::address(tail), std::vector{std::byte{'c'}, std::byte{'d'}, std::byte{'e'},
                                                    std::byte{'f'}}));
     } // Windows refuses to truncate a file that is mapped
     CHECK(map.truncate(3) == 3);

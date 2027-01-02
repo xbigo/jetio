@@ -496,8 +496,6 @@ TEST_CASE("close closes the handle and moves the device from", "[file_stream]")
         device.close(&ec);
         CHECK(!ec);
         CHECK(!is_open(handle));
-        device.close(&ec); // nothing left, and not an error
-        CHECK(!ec);
     }
 
     file_reader reader(file.get());

@@ -48,6 +48,7 @@ namespace jio
 
         /// Closes the handle, as the destructor does, and reports a failure. The device is
         /// moved from after it, also when the close fails.
+        /// @pre the device was not moved from or closed (critical)
         void close(error_code_ptr ec = nullptr);
 
         /// Gives nothing at the end of the data.
@@ -72,6 +73,7 @@ namespace jio
 
         /// Closes the handle, as the destructor does, and reports a failure. The device is
         /// moved from after it, also when the close fails.
+        /// @pre the device was not moved from or closed (critical)
         void close(error_code_ptr ec = nullptr);
 
         const_buffer write(const_buffer buf, error_code_ptr ec = nullptr);
@@ -95,6 +97,7 @@ namespace jio
 
         /// Closes the handle, as the destructor does, and reports a failure. The device is
         /// moved from after it, also when the close fails.
+        /// @pre the device was not moved from or closed (critical)
         void close(error_code_ptr ec = nullptr);
 
         mutable_buffer read(mutable_buffer buf, error_code_ptr ec = nullptr);

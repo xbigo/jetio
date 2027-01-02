@@ -175,10 +175,6 @@ TEST_CASE("close reports a failure in the error code it is given", "[cache_view]
     static_assert(closable<decltype(view)>);
     view.close(&ec);
     CHECK(ec == std::errc::no_space_on_device);
-
-    // the view is moved from: another close does nothing, and succeeds
-    view.close(&ec);
-    CHECK(!ec);
 }
 
 TEST_CASE("close sets and clears the error code like any operation", "[cache_view]")

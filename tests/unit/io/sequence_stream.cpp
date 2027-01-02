@@ -159,8 +159,6 @@ TEST_CASE("close closes the handle of a sequence device", "[sequence_stream]")
     source.close(&ec);
     CHECK(!ec);
     CHECK(!is_open(in));
-    source.close(&ec);
-    CHECK(!ec);
     CHECK_NOTHROW(sink.close());
     CHECK(!is_open(out));
 }

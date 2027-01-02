@@ -57,11 +57,9 @@ namespace jio
     JIO_INLINE file_reader::~file_reader() = default;
     JIO_INLINE void file_reader::close(error_code_ptr ec)
     {
+        JIO_Expects_critical(m_impl != nullptr);
         const auto impl = std::move(m_impl);
-        if (impl)
-            impl->close(ec);
-        else
-            clear_error(ec);
+        impl->close(ec);
     }
 
     JIO_INLINE native_handle_type file_reader::native_handle() const noexcept
@@ -132,11 +130,9 @@ namespace jio
     JIO_INLINE file_writer::~file_writer() = default;
     JIO_INLINE void file_writer::close(error_code_ptr ec)
     {
+        JIO_Expects_critical(m_impl != nullptr);
         const auto impl = std::move(m_impl);
-        if (impl)
-            impl->close(ec);
-        else
-            clear_error(ec);
+        impl->close(ec);
     }
 
     JIO_INLINE native_handle_type file_writer::native_handle() const noexcept
@@ -211,11 +207,9 @@ namespace jio
     JIO_INLINE file_device::~file_device() = default;
     JIO_INLINE void file_device::close(error_code_ptr ec)
     {
+        JIO_Expects_critical(m_impl != nullptr);
         const auto impl = std::move(m_impl);
-        if (impl)
-            impl->close(ec);
-        else
-            clear_error(ec);
+        impl->close(ec);
     }
 
     JIO_INLINE native_handle_type file_device::native_handle() const noexcept

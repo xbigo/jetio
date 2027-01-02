@@ -182,6 +182,8 @@ namespace jio
 
         ~cache_wr_view()
         {
+            if (!m_pending)
+                return;
             try
             {
                 error_code dropped;
@@ -195,11 +197,11 @@ namespace jio
         /// Writes the bytes to the device, as the destructor does, and reports a failure. The
         /// view is moved from after it: only destroying it is left. If it throws, the bytes are
         /// still to be written, and the destructor tries again.
+        /// @pre the view was not closed or moved from, and is not one that view_wr could not make
         void close(error_code_ptr ec = nullptr)
         {
+            JIO_Expects(m_pending);
             clear_error(ec);
-            if (!m_pending)
-                return;
             write_back_(ec);
             m_pending = false;
         }

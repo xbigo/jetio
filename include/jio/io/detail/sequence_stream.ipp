@@ -29,11 +29,9 @@ namespace jio
     JIO_INLINE sequence_reader::~sequence_reader() = default;
     JIO_INLINE void sequence_reader::close(error_code_ptr ec)
     {
+        JIO_Expects_critical(m_impl != nullptr);
         const auto impl = std::move(m_impl);
-        if (impl)
-            impl->close(ec);
-        else
-            clear_error(ec);
+        impl->close(ec);
     }
 
     JIO_INLINE native_handle_type sequence_reader::native_handle() const noexcept
@@ -60,11 +58,9 @@ namespace jio
     JIO_INLINE sequence_writer::~sequence_writer() = default;
     JIO_INLINE void sequence_writer::close(error_code_ptr ec)
     {
+        JIO_Expects_critical(m_impl != nullptr);
         const auto impl = std::move(m_impl);
-        if (impl)
-            impl->close(ec);
-        else
-            clear_error(ec);
+        impl->close(ec);
     }
 
     JIO_INLINE native_handle_type sequence_writer::native_handle() const noexcept
@@ -91,11 +87,9 @@ namespace jio
     JIO_INLINE sequence_device::~sequence_device() = default;
     JIO_INLINE void sequence_device::close(error_code_ptr ec)
     {
+        JIO_Expects_critical(m_impl != nullptr);
         const auto impl = std::move(m_impl);
-        if (impl)
-            impl->close(ec);
-        else
-            clear_error(ec);
+        impl->close(ec);
     }
 
     JIO_INLINE native_handle_type sequence_device::native_handle() const noexcept

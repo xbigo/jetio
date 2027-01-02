@@ -192,6 +192,8 @@ namespace jio
 
         ~buffered_writer()
         {
+            if (m_closed)
+                return;
             try
             {
                 error_code dropped;
@@ -205,10 +207,13 @@ namespace jio
         /// Writes what is collected and reports a failure. What could not be written is dropped
         /// then, and the adaptor is moved from. If it throws (no `ec`, or the device throws)
         /// what is not written is still in the buffer, and the destructor tries again.
+        /// @pre the adaptor was not closed
         void close(error_code_ptr ec = nullptr)
         {
+            JIO_Expects(!m_closed);
             flush(ec);
             m_size = 0;
+            m_closed = true;
         }
 
         Device &underlying() noexcept { return m_device; }
@@ -303,5 +308,6 @@ namespace jio
         std::unique_ptr<std::byte[]> m_buffer;
         std::size_t m_capacity;
         std::size_t m_size = 0;
+        bool m_closed = false;
     };
 } // namespace jio

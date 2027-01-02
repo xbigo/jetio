@@ -17,6 +17,7 @@
 #include <jio/offset.hpp>
 #include <jio/path/native.hpp>
 #include <jio/path/path.hpp>
+#include <jio/std/bitmask.hpp>
 #include <jio/std/contract.hpp>
 #include <jio/std/fixed_vector.hpp>
 #include <jio/std/string.hpp>

@@ -39,6 +39,7 @@
 #include <jio/iocore.hpp>
 #include <jio/offset.hpp>
 #include <jio/path/path.hpp>
+#include <jio/std/bitmask.hpp>
 
 #include <expected>
 #include <memory>
@@ -61,14 +62,7 @@ namespace jio
         create_parent_dir = 1, ///< the directories above the file are made if they are missing
         remove_on_close = 2,   ///< the file is removed when the device is closed or destroyed
     };
-    constexpr open_flags operator|(open_flags a, open_flags b) noexcept
-    {
-        return static_cast<open_flags>(static_cast<unsigned>(a) | static_cast<unsigned>(b));
-    }
-    constexpr bool has_flag(open_flags flags, open_flags flag) noexcept
-    {
-        return (static_cast<unsigned>(flags) & static_cast<unsigned>(flag)) != 0;
-    }
+    template <> inline constexpr bool enable_bitmask<open_flags> = true;
 
     namespace detail
     {

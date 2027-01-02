@@ -29,6 +29,7 @@
 // scope_to, and `/` for the join of two paths.
 
 #include <jio/error.hpp>
+#include <jio/std/bitmask.hpp>
 #include <jio/std/consteval.hpp>
 #include <jio/std/contract.hpp>
 #include <jio/std/string.hpp>
@@ -67,14 +68,7 @@ namespace jio
         normalize = 2,        ///< `.` and `x/..` are dropped, see normalize
         standard = 3          ///< both
     };
-    constexpr path_flags operator|(path_flags lhs, path_flags rhs) noexcept
-    {
-        return static_cast<path_flags>(static_cast<unsigned>(lhs) | static_cast<unsigned>(rhs));
-    }
-    constexpr bool has_flag(path_flags set, path_flags flag) noexcept
-    {
-        return (static_cast<unsigned>(set) & static_cast<unsigned>(flag)) != 0;
-    }
+    template <> inline constexpr bool enable_bitmask<path_flags> = true;
 
     class path;
     class path_view;
